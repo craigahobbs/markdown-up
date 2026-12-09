@@ -41,6 +41,89 @@ test('script library, documentFontSize', () => {
 });
 
 
+test('script library, documentInputFile', async () => {
+    const runtime = testRuntime();
+    const {document} = runtime.options.window;
+    const files = [];
+    let updates = 0;
+    runtime.options.runtimeUpdateFn = () => {
+        updates += 1;
+    };
+    const callback = ([file]) => {
+        files.push(file);
+    };
+    const inputFile = async () => {
+        assert.equal(markdownScriptFunctions.documentInputFile(['test-file', callback], runtime.options), undefined);
+        for (let ix = 0; ix < 5; ix++) {
+            // eslint-disable-next-line no-promise-executor-return
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await runtime.eventQueue;
+        }
+    };
+
+    // No such element, an element that isn't a file input, and a file input with no file selected
+    await inputFile();
+    document.body.innerHTML = '<div id="test-file"/>';
+    await inputFile();
+    document.body.innerHTML = '<input id="test-file" type="file"/>';
+    await inputFile();
+    assert.deepEqual(files, [null, null, null]);
+    assert.equal(updates, 3);
+
+    // A file input with a file selected - the file is read in the background
+    const file = {'name': 'song.json', 'text': () => Promise.resolve('{"title": "Song"}')};
+    Object.defineProperty(document.getElementById('test-file'), 'files', {'value': [file], 'configurable': true});
+    assert.equal(markdownScriptFunctions.documentInputFile(['test-file', callback], runtime.options), undefined);
+    assert.equal(files.length, 3);
+    await inputFile();
+    assert.deepEqual(files.slice(3), [
+        {'name': 'song.json', 'text': '{"title": "Song"}'},
+        {'name': 'song.json', 'text': '{"title": "Song"}'}
+    ]);
+    assert.equal(updates, 5);
+
+    // A file that can't be read
+    const fileError = {'name': 'song.json', 'text': () => Promise.reject(new Error('The file is gone'))};
+    Object.defineProperty(document.getElementById('test-file'), 'files', {'value': [fileError]});
+    await inputFile();
+    assert.deepEqual(files.slice(5), [null]);
+    assert.equal(updates, 6);
+});
+
+
+test('script library, documentInputFile callback error', async () => {
+    const runtime = testRuntime();
+    const logs = [];
+    let updates = 0;
+    runtime.options.logFn = (message) => logs.push(message);
+    runtime.options.runtimeUpdateFn = () => {
+        updates += 1;
+    };
+    const callback = () => {
+        throw new Error('BOOM!');
+    };
+    const inputFile = async () => {
+        markdownScriptFunctions.documentInputFile(['test-file', callback], runtime.options);
+        for (let ix = 0; ix < 5; ix++) {
+            // eslint-disable-next-line no-promise-executor-return
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await runtime.eventQueue;
+        }
+    };
+
+    // The callback function's error is logged
+    await inputFile();
+    assert.deepEqual(logs, ['MarkdownUp: Error executing documentInputFile callback: BOOM!']);
+    assert.equal(updates, 1);
+
+    // No logFn is provided - reaching it would throw, proving nothing was logged when debug is off
+    delete runtime.options.logFn;
+    runtime.options.debug = false;
+    await inputFile();
+    assert.equal(updates, 2);
+});
+
+
 test('script library, documentInputValue', () => {
     const runtime = testRuntime();
     assert.equal(markdownScriptFunctions.documentInputValue(['test-input'], runtime.options), null);
@@ -48,6 +131,172 @@ test('script library, documentInputValue', () => {
     assert.equal(markdownScriptFunctions.documentInputValue(['test-input'], runtime.options), null);
     runtime.options.window.document.body.innerHTML = '<input id="test-input" type="text" value="The text"/>';
     assert.equal(markdownScriptFunctions.documentInputValue(['test-input'], runtime.options), 'The text');
+});
+
+
+// Helper to create test runtime options for saving a file - "picker" is the mock save file picker (null for a browser
+// that has none). Returns the runtime, the saved files' names that the callback function was called with, the logs,
+// the runtime updates, and the function that waits for a save and its callback.
+function testOutputFileRuntime(picker) {
+    const runtime = testRuntime();
+    const names = [];
+    const logs = [];
+    const updates = [];
+    runtime.options.logFn = (message) => logs.push(message);
+    runtime.options.runtimeUpdateFn = () => updates.push(true);
+    if (picker !== null) {
+        runtime.options.window.showSaveFilePicker = picker;
+    }
+    const callback = ([name]) => {
+        names.push(name);
+    };
+    const flush = async () => {
+        for (let ix = 0; ix < 5; ix++) {
+            // eslint-disable-next-line no-promise-executor-return
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            await runtime.eventQueue;
+        }
+    };
+    return {runtime, names, logs, updates, callback, flush};
+}
+
+
+test('script library, documentOutputFile', async () => {
+    // Mock the save file picker - the user names the file "saved.txt"
+    const pickerCalls = [];
+    const writes = [];
+    const picker = (pickerOptions) => {
+        pickerCalls.push(pickerOptions);
+        return Promise.resolve({
+            'name': 'saved.txt',
+            'createWritable': () => Promise.resolve({
+                'write': (data) => {
+                    writes.push(['write', data]);
+                    return Promise.resolve();
+                },
+                'close': () => {
+                    writes.push(['close']);
+                    return Promise.resolve();
+                }
+            })
+        });
+    };
+    const {runtime, names, logs, updates, callback, flush} = testOutputFileRuntime(picker);
+
+    // Save text - the callback function is called with the saved file's name
+    runtime.options.statementCount = 7;
+    assert.equal(markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback], runtime.options), undefined);
+    assert.deepEqual(names, []);
+    await flush();
+    assert.deepEqual(pickerCalls, [{'suggestedName': 'hello.txt'}]);
+    assert.deepEqual(writes, [['write', 'Hello!'], ['close']]);
+    assert.deepEqual(names, ['saved.txt']);
+    assert.equal(runtime.options.statementCount, 0);
+    assert.equal(updates.length, 1);
+
+    // Save bytes, with no callback function
+    assert.equal(markdownScriptFunctions.documentOutputFile(['hello.bin', [72, 105]], runtime.options), undefined);
+    await flush();
+    assert.deepEqual(pickerCalls[1], {'suggestedName': 'hello.bin'});
+    assert(writes[2][1] instanceof Uint8Array);
+    assert.deepEqual(Array.from(writes[2][1]), [72, 105]);
+    assert.deepEqual(names, ['saved.txt']);
+    assert.equal(updates.length, 1);
+    assert.deepEqual(logs, []);
+});
+
+
+test('script library, documentOutputFile not saved', async () => {
+    // The user cancels the save file dialog - it isn't an error
+    const pickerError = new Error('The user aborted a request.');
+    pickerError.name = 'AbortError';
+    const {runtime, names, logs, updates, callback, flush} = testOutputFileRuntime(() => Promise.reject(pickerError));
+    markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback], runtime.options);
+    await flush();
+    assert.deepEqual(names, [null]);
+    assert.deepEqual(logs, []);
+    assert.equal(updates.length, 1);
+
+    // The file can't be written
+    const picker2 = () => Promise.resolve({'name': 'saved.txt', 'createWritable': () => Promise.reject(new Error('No access'))});
+    const {'runtime': runtime2, 'names': names2, 'logs': logs2, 'callback': callback2, 'flush': flush2} = testOutputFileRuntime(picker2);
+    markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback2], runtime2.options);
+    await flush2();
+    assert.deepEqual(names2, [null]);
+    assert.deepEqual(logs2, ['MarkdownUp: Error saving file: No access']);
+
+    // The browser has no save file dialog
+    const {'runtime': runtime3, 'names': names3, 'logs': logs3, 'callback': callback3, 'flush': flush3} = testOutputFileRuntime(null);
+    markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback3], runtime3.options);
+    await flush3();
+    assert.deepEqual(names3, [null]);
+    assert.equal(logs3.length, 1);
+    assert.match(logs3[0], /^MarkdownUp: Error saving file: .*showSaveFilePicker is not a function$/);
+
+    // No logFn is provided - reaching it would throw, proving nothing was logged when debug is off
+    delete runtime3.options.logFn;
+    runtime3.options.debug = false;
+    markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback3], runtime3.options);
+    await flush3();
+    assert.deepEqual(names3, [null, null]);
+});
+
+
+test('script library, documentOutputFile callback error', async () => {
+    const {runtime, logs, updates, flush} = testOutputFileRuntime(null);
+    runtime.options.debug = false;
+    const callback = () => {
+        throw new Error('BOOM!');
+    };
+
+    // No logFn is called - nothing is logged when debug is off
+    markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback], runtime.options);
+    await flush();
+    assert.deepEqual(logs, []);
+    assert.equal(updates.length, 1);
+
+    // The callback function's error is logged
+    runtime.options.debug = true;
+    markdownScriptFunctions.documentOutputFile(['hello.txt', 'Hello!', callback], runtime.options);
+    await flush();
+    assert.equal(logs.length, 2);
+    assert.equal(logs[1], 'MarkdownUp: Error executing documentOutputFile callback: BOOM!');
+    assert.equal(updates.length, 2);
+});
+
+
+test('script library, documentOutputFile invalid', () => {
+    const pickerCalls = [];
+    const {runtime} = testOutputFileRuntime((pickerOptions) => pickerCalls.push(pickerOptions));
+    for (const data of [null, 7, [72, 256]]) {
+        assert.throws(
+            () => {
+                markdownScriptFunctions.documentOutputFile(['hello.txt', data], runtime.options);
+            },
+            {
+                'name': 'ValueArgsError',
+                'message': `Invalid "data" argument value, ${JSON.stringify(data)}`
+            }
+        );
+    }
+    assert.throws(
+        () => {
+            markdownScriptFunctions.documentOutputFile([null, 'Hello!'], runtime.options);
+        },
+        {
+            'name': 'ValueArgsError',
+            'message': 'Invalid "name" argument value, null'
+        }
+    );
+    assert.deepEqual(pickerCalls, []);
+});
+
+
+test('script library, documentOutputFileSupported', () => {
+    const {runtime} = testOutputFileRuntime(null);
+    assert.equal(markdownScriptFunctions.documentOutputFileSupported([], runtime.options), false);
+    const {'runtime': runtime2} = testOutputFileRuntime(() => null);
+    assert.equal(markdownScriptFunctions.documentOutputFileSupported([], runtime2.options), true);
 });
 
 
@@ -650,6 +899,194 @@ test('script library, sessionStorageRemove', () => {
 
 
 //
+// Song functions
+//
+
+
+// Helper to create test runtime options with a mock song playback that records its calls - a "play" call's "onEnded"
+// is the last of the "ended" functions
+function testSongRuntime(state = null) {
+    const runtime = testRuntime();
+    const calls = [];
+    const ended = [];
+    const logs = [];
+    const updates = [];
+    runtime.options.logFn = (message) => logs.push(message);
+    runtime.options.runtimeUpdateFn = () => updates.push(true);
+    runtime.options.song = {
+        'close': (...args) => {
+            calls.push(['close', ...args]);
+        },
+        'load': (...args) => {
+            calls.push(['load', ...args]);
+        },
+        'pause': (...args) => {
+            calls.push(['pause', ...args]);
+        },
+        'play': (song, key, onEnded) => {
+            calls.push(['play', song, key]);
+            ended.push(onEnded);
+        },
+        'resume': (...args) => {
+            calls.push(['resume', ...args]);
+        },
+        'state': (...args) => {
+            calls.push(['state', ...args]);
+            return state;
+        }
+    };
+    return {runtime, calls, ended, logs, updates};
+}
+
+
+test('script library, songClose', () => {
+    const {runtime, calls} = testSongRuntime();
+    assert.equal(markdownScriptFunctions.songClose([], runtime.options), undefined);
+    assert.deepEqual(calls, [['close']]);
+});
+
+
+test('script library, songLoad', () => {
+    const {runtime, calls} = testSongRuntime();
+    assert.equal(markdownScriptFunctions.songLoad([], runtime.options), undefined);
+    assert.equal(markdownScriptFunctions.songLoad(['# Song: Test'], runtime.options), undefined);
+    assert.equal(markdownScriptFunctions.songLoad([{'title': 'Test'}], runtime.options), undefined);
+    assert.deepEqual(calls, [
+        ['load', null],
+        ['load', '# Song: Test'],
+        ['load', {'title': 'Test'}]
+    ]);
+});
+
+
+test('script library, songLoad invalid', () => {
+    const {runtime, calls} = testSongRuntime();
+    assert.throws(
+        () => {
+            markdownScriptFunctions.songLoad([7], runtime.options);
+        },
+        {
+            'name': 'ValueArgsError',
+            'message': 'Invalid "song" argument value, 7'
+        }
+    );
+    assert.deepEqual(calls, []);
+});
+
+
+test('script library, songPause', () => {
+    const {runtime, calls} = testSongRuntime();
+    assert.equal(markdownScriptFunctions.songPause([], runtime.options), undefined);
+    assert.deepEqual(calls, [['pause']]);
+});
+
+
+test('script library, songPlay', async () => {
+    const {runtime, calls, ended, logs, updates} = testSongRuntime();
+    const errors = [];
+    const callback = ([error], options) => {
+        assert.equal(options, runtime.options);
+        errors.push(error);
+    };
+    assert.equal(markdownScriptFunctions.songPlay(['# Song: Test'], runtime.options), undefined);
+    assert.equal(markdownScriptFunctions.songPlay([{'title': 'Test'}, callback, {'id': 1}], runtime.options), undefined);
+    assert.deepEqual(calls, [
+        ['play', '# Song: Test', null],
+        ['play', {'title': 'Test'}, {'id': 1}]
+    ]);
+
+    // A song with no callback function ends - its error is logged
+    ended[0](null);
+    ended[0]('The song is not valid');
+    await runtime.eventQueue;
+    assert.deepEqual(logs, ['MarkdownUp: Error playing song: The song is not valid']);
+    assert.deepEqual(updates, []);
+
+    // A song with a callback function ends - the callback function is called
+    assert.equal(runtime.options.statementCount, undefined);
+    ended[1](null);
+    await runtime.eventQueue;
+    assert.deepEqual(errors, [null]);
+    assert.equal(runtime.options.statementCount, 0);
+    assert.equal(updates.length, 1);
+    ended[1]('The song is not valid');
+    await runtime.eventQueue;
+    assert.deepEqual(errors, [null, 'The song is not valid']);
+    assert.deepEqual(logs, [
+        'MarkdownUp: Error playing song: The song is not valid',
+        'MarkdownUp: Error playing song: The song is not valid'
+    ]);
+    assert.equal(updates.length, 2);
+});
+
+
+test('script library, songPlay callback error', async () => {
+    const {runtime, ended, logs, updates} = testSongRuntime();
+    const callback = () => {
+        throw new Error('BOOM!');
+    };
+
+    // The callback function's error is logged
+    markdownScriptFunctions.songPlay(['# Song: Test', callback], runtime.options);
+    ended[0](null);
+    await runtime.eventQueue;
+    assert.deepEqual(logs, ['MarkdownUp: Error executing songPlay callback: BOOM!']);
+    assert.equal(updates.length, 1);
+
+    // No logFn is provided - reaching it would throw, proving nothing was logged when debug is off
+    delete runtime.options.logFn;
+    runtime.options.debug = false;
+    ended[0]('The song is not valid');
+    await runtime.eventQueue;
+    assert.equal(updates.length, 2);
+});
+
+
+test('script library, songPlay invalid', () => {
+    const {runtime, calls} = testSongRuntime();
+    for (const song of [null, 7, ['# Song: Test']]) {
+        assert.throws(
+            () => {
+                markdownScriptFunctions.songPlay([song], runtime.options);
+            },
+            {
+                'name': 'ValueArgsError',
+                'message': `Invalid "song" argument value, ${JSON.stringify(song)}`
+            }
+        );
+    }
+    assert.throws(
+        () => {
+            markdownScriptFunctions.songPlay(['# Song: Test', 'callback'], runtime.options);
+        },
+        {
+            'name': 'ValueArgsError',
+            'message': 'Invalid "callback" argument value, "callback"'
+        }
+    );
+    assert.deepEqual(calls, []);
+});
+
+
+test('script library, songResume', () => {
+    const {runtime, calls} = testSongRuntime();
+    assert.equal(markdownScriptFunctions.songResume([], runtime.options), undefined);
+    assert.deepEqual(calls, [['resume']]);
+});
+
+
+test('script library, songState', () => {
+    const {runtime, calls} = testSongRuntime();
+    assert.equal(markdownScriptFunctions.songState([], runtime.options), null);
+    assert.deepEqual(calls, [['state']]);
+
+    const state = {'key': 'a', 'playing': true, 'time': 1.5, 'seconds': 90};
+    const {'runtime': runtime2} = testSongRuntime(state);
+    assert.deepEqual(markdownScriptFunctions.songState([], runtime2.options), state);
+});
+
+
+//
 // Voice functions
 //
 
@@ -955,10 +1392,11 @@ test('script library, windowKeyState', () => {
 });
 
 
-// Create a mock Web Audio context that records the scheduled tones and filters
+// Create a mock Web Audio context that records the scheduled tones, filters, and gains
 const mockAudioContext = (state = 'running') => {
     const tones = [];
     const filters = [];
+    const gains = [];
     const makeParam = () => {
         const param = {'sets': [], 'ramps': []};
         param.setValueAtTime = (value) => param.sets.push(value);
@@ -988,7 +1426,11 @@ const mockAudioContext = (state = 'running') => {
             filters.push(filter);
             return filter;
         },
-        'createGain': () => ({'gain': makeParam(), 'connect': () => null}),
+        'createGain': () => {
+            const gain = {'gain': makeParam(), 'connect': () => null};
+            gains.push(gain);
+            return gain;
+        },
         'createOscillator': () => {
             const oscillator = {'frequency': makeParam(), 'connect': () => null};
             oscillator.start = (start) => {
@@ -1006,7 +1448,7 @@ const mockAudioContext = (state = 'running') => {
             return oscillator;
         }
     };
-    return {context, tones, filters};
+    return {context, tones, filters, gains};
 };
 
 
@@ -1023,6 +1465,36 @@ test('script library, windowPlaySound', () => {
         {'type': 'sine', 'frequency': 880, 'frequencyEnd': null, 'start': 10, 'stop': 10.18}
     ]);
     assert.deepEqual(filters, []);
+});
+
+
+test('script library, windowPlaySound volume', () => {
+    const runtime = testRuntime();
+    const {context, gains} = mockAudioContext();
+    runtime.options.audioContextFn = () => context;
+
+    // Full volume, half volume, and zero volume (a gain's exponential ramp can't reach zero)
+    assert.equal(markdownScriptFunctions.windowPlaySound(['warning'], runtime.options), undefined);
+    assert.equal(markdownScriptFunctions.windowPlaySound(['warning', 0.5], runtime.options), undefined);
+    assert.equal(markdownScriptFunctions.windowPlaySound(['beep', 0], runtime.options), undefined);
+    assert.deepEqual(gains.map((gain) => gain.gain.ramps), [
+        [0.4, 0.0001], [0.4, 0.0001],
+        [0.2, 0.0001], [0.2, 0.0001],
+        [0.0001, 0.0001]
+    ]);
+
+    // Invalid volume
+    for (const volume of [1.1, -0.1, '1']) {
+        assert.throws(
+            () => {
+                markdownScriptFunctions.windowPlaySound(['beep', volume], runtime.options);
+            },
+            {
+                'name': 'ValueArgsError',
+                'message': `Invalid "volume" argument value, ${JSON.stringify(volume)}`
+            }
+        );
+    }
 });
 
 

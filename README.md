@@ -124,6 +124,16 @@ speaking style, over any other lines, with no voice playback bar (for example, a
 browser has let the page's audio start (it may not until the user interacts with the page).
 
 
+## Songs
+
+MarkdownUp applications play songs with [picosong](https://github.com/craigahobbs/picosong#readme),
+which synthesizes a song in the browser as it plays. The `songPlay` function plays a song - a
+picosong song model or its Song Markdown text - one song at a time, and calls its callback function
+when the song is over. There is no playback bar: an application renders its own controls with the
+`songState`, `songPause`, `songResume`, and `songClose` functions. `songLoad` loads the song
+synthesizer and a song's instruments ahead of its playing. picosong is loaded when it is first used.
+
+
 ## Debug Mode
 
 Debug mode logs the script runtime duration and runs the BareScript linter, which performs static

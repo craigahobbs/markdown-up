@@ -50,6 +50,7 @@ app: doc tarball build/markdown.css
 		lib \
 		node_modules/bare-script \
 		node_modules/element-model \
+		node_modules/picosong \
 		node_modules/picovox \
 		build/doc \
 		build/markdown-up.tar.gz \
@@ -58,6 +59,11 @@ app: doc tarball build/markdown.css
 	cp build/markdown.css build/app/bare-script/static
 
     # Fix imports
+	for FILE in `find build/app/*/lib/* -mindepth 1 -name '*.js'`; do \
+		sed -E -e "s/^import '([^\.])/import '..\/..\/..\/\1/" -e "s/ from '([^\.])/ from '..\/..\/..\/\1/" \
+			-e "s/import\('([^\.])/import('..\/..\/..\/\1/" $$FILE > $$FILE.tmp && \
+		mv $$FILE.tmp $$FILE; \
+	done
 	for FILE in `find build/app/*/lib -name '*.js'`; do \
 		sed -E -e "s/^import '([^\.])/import '..\/..\/\1/" -e "s/ from '([^\.])/ from '..\/..\/\1/" \
 			-e "s/import\('([^\.])/import('..\/..\/\1/" $$FILE > $$FILE.tmp && \
@@ -93,11 +99,20 @@ tarball: build/npm.build build/markdown.css
 	mkdir -p build/markdown-up/element-model
 	cp -R node_modules/element-model/lib build/markdown-up/element-model
 
+    # picosong
+	mkdir -p build/markdown-up/picosong
+	cp -R node_modules/picosong/lib build/markdown-up/picosong
+
     # picovox
 	mkdir -p build/markdown-up/picovox
 	cp -R node_modules/picovox/lib build/markdown-up/picovox
 
     # Fix imports
+	for FILE in `find build/markdown-up/*/lib/* -mindepth 1 -name '*.js'`; do \
+		sed -E -e "s/^import '([^\.])/import '..\/..\/..\/\1/" -e "s/ from '([^\.])/ from '..\/..\/..\/\1/" \
+			-e "s/import\('([^\.])/import('..\/..\/..\/\1/" $$FILE > $$FILE.tmp && \
+		mv $$FILE.tmp $$FILE; \
+	done
 	for FILE in `find build/markdown-up/*/lib -name '*.js'`; do \
 		sed -E -e "s/^import '([^\.])/import '..\/..\/\1/" -e "s/ from '([^\.])/ from '..\/..\/\1/" \
 			-e "s/import\('([^\.])/import('..\/..\/\1/" $$FILE > $$FILE.tmp && \

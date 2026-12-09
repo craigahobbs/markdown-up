@@ -11,6 +11,7 @@ import {MockAudioContext, flushTasks, mockPicovox} from './voiceMock.js';
 import {JSDOM} from 'jsdom/lib/api.js';
 import {MarkdownUp} from '../lib/app.js';
 import {strict as assert} from 'node:assert';
+import {mockPicosong} from './songMock.js';
 import test from 'node:test';
 import {voiceElementsParagraphs} from '../lib/voice.js';
 
@@ -3034,4 +3035,59 @@ markdownPrint('State: ' + jsonStringify(voiceState()))
     app.createScriptOptions().voice.close();
     assert.deepEqual(audioContext.sources.map((source) => source.stopped), [true, true]);
     assert.equal(app.voice.lines.size, 0);
+});
+
+
+test('MarkdownUp, song playback', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.AudioContext = MockAudioContext;
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+function onEnded(error):
+    markdownPrint('Ended: ' + error)
+endfunction
+
+songLoad()
+songPlay('# Song: Test', onEnded, 'a')
+songPause()
+markdownPrint('Paused: ' + jsonStringify(songState()))
+songResume()
+markdownPrint('Playing: ' + jsonStringify(songState()))
+~~~
+`});
+    const picosong = mockPicosong();
+    app.song.loadFn = () => Promise.resolve(picosong);
+    await app.render();
+    await flushTasks();
+
+    // The song is loaded and played
+    assert(window.document.body.innerHTML.endsWith(
+        '<p>Paused: {"key":"a","playing":false,"seconds":null,"time":0}\n' +
+        'Playing: {"key":"a","playing":true,"seconds":null,"time":0}</p>'
+    ));
+    assert.deepEqual(picosong.calls, [['load', null]]);
+    assert.deepEqual(picosong.audios.map((audio) => audio.song), [{'title': 'Test'}]);
+    assert.deepEqual(app.song.state(), {'key': 'a', 'playing': true, 'time': 0, 'seconds': 90});
+    assert.deepEqual(app.song.audioContext.calls, ['resume', 'suspend', 'resume']);
+
+    // The song plays to its end - its callback function is called, and the page is rendered
+    picosong.playbacks[0].options.onEnded(null);
+    await flushTasks();
+    assert(window.document.body.innerHTML.endsWith('<p>Ended: null</p>'));
+    assert.equal(app.song.state(), null);
+
+    // Rendering the page anew closes its song playback (and the page plays its song again)
+    await app.render(true);
+    await flushTasks();
+    assert.equal(picosong.playbacks.length, 2);
+    await app.render(true);
+    await flushTasks();
+    assert.equal(picosong.playbacks.length, 3);
+    assert.deepEqual(picosong.playbacks.map((playback) => playback.stopped), [true, true, false]);
+
+    // The script library's songClose closes the song playback
+    app.createScriptOptions().song.close();
+    assert.equal(app.song.state(), null);
+    assert.deepEqual(picosong.playbacks.map((playback) => playback.stopped), [true, true, true]);
 });

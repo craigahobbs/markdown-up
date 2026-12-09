@@ -24,6 +24,7 @@
     "dependencies": {
         "bare-script": "~5.3",
         "element-model": "~1.2",
+        "picosong": "~1.0",
         "picovox": "~2.0"
     },
     "devDependencies": {
