@@ -1,5 +1,13 @@
 # Changelog
 
+## 5.4.0 (2026-12-11)
+
+- [3b78381](https://github.com/craigahobbs/markdown-up/commit/3b78381) - contents drawer - the section being read aloud's button pauses and resumes the playback, as the voice playback bar's does
+
+- [9f2e438](https://github.com/craigahobbs/markdown-up/commit/9f2e438) - contents drawer fixes - resize the page once when the pinned drawer opens or closes \(the application's window resize handler, or a render of a page that used windowWidth\); an application's update keeps its headers' IDs; content wider than the page beside the pinned drawer scrolls within the page; reading aloud from a section does nothing as the page renders
+
+- [db1e72e](https://github.com/craigahobbs/markdown-up/commit/db1e72e) - add the contents drawer - the menu's "Contents" lists the page's sections \(its top-level headers\) to go to and to read aloud from, and marks the section scrolled to and the section being read aloud; the voice playback bar's rewind and skip scroll the page to where the playback moves; a forced render \(the menu's\) no longer re-navigates to the URL's header ID; windowWidth is the page's width beside the open drawer
+
 ## 5.3.1 (2026-11-25)
 
 - [d131f8d](https://github.com/craigahobbs/markdown-up/commit/d131f8d) - voice playback - declare the page's audio as playback audio \(Safari audio sessions\), so an iPhone in silent mode doesn't mute it
