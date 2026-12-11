@@ -105,14 +105,31 @@ block. You can learn more from the
 [MarkdownUp backend application's README](https://craigahobbs.github.io/markdown-up-py/#markdownup-applications).
 
 
+## Contents
+
+To see the page's sections, click "Contents" in the MarkdownUp menu in the upper-right of the page.
+The contents drawer lists the page's top-level headers - the same sections that reading aloud skips
+by. Click a section to go to it, or click its play button to read the page aloud from there - the
+section being read has a pause button instead, which pauses and resumes like the playback bar's. The
+drawer marks the section you've scrolled to and, while the page is read aloud, the section being
+read. In wide windows, the drawer stays open beside the page; in narrow windows, it opens over the
+page and closes when you pick a section. The menu shows "Contents" when the page has at least two
+sections.
+
+For MarkdownUp applications, `windowWidth` is the width of the page beside the open drawer, and an
+application's window resize handler (`windowSetResize`) is called when the drawer opens or closes
+beside the page.
+
+
 ## Read Aloud
 
 MarkdownUp reads pages aloud with [PicoVox](https://github.com/craigahobbs/picovox#readme) speech
 synthesis, which runs entirely in the browser. To read the page aloud, click "Read aloud" in the
 MarkdownUp menu in the upper-right of the page. The voice playback bar appears at the bottom of the
 window, with play/pause, rewind, skip back and forward by section (the page's top-level headers),
-voice, and speaking rate controls. Code blocks, images, and controls are not read. PicoVox speaks
-English text, and it is loaded when it is first used.
+voice, and speaking rate controls. Rewind and skip also scroll the page to where the playback moves
+to - the top of the page or the section's header. Code blocks, images, and controls are not read.
+PicoVox speaks English text, and it is loaded when it is first used.
 
 MarkdownUp applications read their own Markdown text aloud with the `voiceSpeak`, `voiceSetText`,
 `voiceState`, and `voiceClose` functions. An application positions the voice playback bar by

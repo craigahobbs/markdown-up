@@ -221,9 +221,147 @@ button.menu-item:hover, a.menu-item:hover {
 }
 
 
-/* Menu and voice playback bar keyboard focus */
+/* Contents drawer - over the page, or pinned beside it in wide windows (see contentsPinnedQuery in app.js) */
+.contents-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    background: rgb(0, 0, 0, 0.32);
+}
+.contents {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 16;
+    box-sizing: border-box;
+    width: min(300px, 85vw);
+    padding: 0 8px 16px;
+    overflow-y: auto;
+    border-left: 1px solid var(--barescript-color-border);
+    background: var(--markdown-up-menu-background);
+    color: var(--barescript-color-foreground);
+    font-size: 14px;
+    line-height: 1.2;
+    user-select: none;
+}
+.contents-header {
+    position: sticky;
+    top: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 52px;
+    margin-bottom: 6px;
+    padding: 0 48px 0 8px;
+    border-bottom: 1px solid var(--barescript-color-border);
+    background: var(--markdown-up-menu-background);
+}
+.contents-header svg {
+    flex: none;
+}
+.contents-title {
+    flex: 1;
+    font-weight: 600;
+}
+.contents-close, .contents-read {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+.contents-close:hover, .contents-read:hover {
+    background: var(--markdown-up-menu-hover);
+}
+.contents-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 1px;
+    padding-right: 2px;
+    border-radius: 6px;
+}
+.contents-item:hover, .contents-item:has(.contents-link[aria-current="location"]) {
+    background: var(--markdown-up-menu-hover);
+}
+.contents-link {
+    flex: 1;
+    padding: 8px 6px 8px 10px;
+    color: inherit;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.contents-link[aria-current="location"], .contents-level-0 .contents-link {
+    font-weight: 600;
+}
+.contents-level-1 .contents-link {
+    padding-left: 26px;
+}
+.contents-level-2 .contents-link {
+    padding-left: 42px;
+}
+.contents-level-3 .contents-link {
+    padding-left: 58px;
+}
+.contents-level-4 .contents-link {
+    padding-left: 74px;
+}
+.contents-level-5 .contents-link {
+    padding-left: 90px;
+}
+.contents-read {
+    width: 28px;
+    height: 28px;
+    opacity: 0.35;
+}
+.contents-item:hover .contents-read, .contents-read:focus-visible {
+    opacity: 1;
+}
+.contents-reading .contents-link, .contents-reading .contents-read {
+    color: var(--barescript-color-link);
+    opacity: 1;
+}
+@media (pointer: coarse) {
+    .contents-link {
+        padding-top: 13px;
+        padding-bottom: 13px;
+    }
+    .contents-close, .contents-read {
+        width: 44px;
+        height: 44px;
+    }
+}
+@media (min-width: 900px) {
+    .contents-backdrop {
+        display: none;
+    }
+    /* Content wider than the page beside the drawer (e.g., a table) scrolls within the page - it would otherwise be
+       under the drawer. The document's overflow is set so that the body's is the body's own (not the window's). */
+    .markdown-up-contents {
+        overflow: auto;
+    }
+    .markdown-up-contents body {
+        margin-right: calc(300px + 1.5em);
+        overflow-x: auto;
+    }
+    .markdown-up-contents .voice-default {
+        left: calc(50% - 150px);
+    }
+}
+
+
+/* Menu, voice playback bar, and contents drawer keyboard focus */
 .menu-button:focus-visible, .menu-item:focus-visible, .menu-step:focus-visible, .voice-button:focus-visible,
-.voice-text:focus-visible {
+.voice-text:focus-visible, .contents-close:focus-visible, .contents-link:focus-visible, .contents-read:focus-visible {
     outline: 2px solid var(--barescript-color-link);
     outline-offset: 1px;
 }
@@ -231,8 +369,12 @@ button.menu-item:hover, a.menu-item:hover {
 
 @media print
 {
-    .menu, .menu-backdrop, .menu-burger, .voice, .voice-default {
+    .menu, .menu-backdrop, .menu-burger, .voice, .voice-default, .contents, .contents-backdrop {
         display: none;
+    }
+    .markdown-up-contents body {
+        margin-right: 1.5em;
+        overflow-x: visible;
     }
 }
 
