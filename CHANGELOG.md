@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.4.1 (2026-12-11)
+
+- [3b88337](https://github.com/craigahobbs/markdown-up/commit/3b88337) - contents drawer - pin it beside the page from 640px wide \(was 900px\); over the page, it no longer dims the page; center the voice playback bar in the window unless the pinned drawer would cover it; content wider than the page beside the pinned drawer no longer scrolls within the page \(it scrolled the page down on load\)
+
 ## 5.4.0 (2026-12-11)
 
 - [3b78381](https://github.com/craigahobbs/markdown-up/commit/3b78381) - contents drawer - the section being read aloud's button pauses and resumes the playback, as the voice playback bar's does
