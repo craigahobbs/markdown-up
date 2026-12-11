@@ -3355,7 +3355,7 @@ test('MarkdownUp, contents close', async () => {
     await flushPromises();
     assert.equal(window.document.getElementById('markdownUpContents'), contents);
     assert.equal(window.location.hash, '#section-two');
-    assert.deepEqual(queries, ['(min-width: 900px)']);
+    assert.deepEqual(Array.from(new Set(queries)), ['(min-width: 900px)']);
 
     // The Markdown source view has no sections, so it has no drawer - it's back on a page with sections
     window.location.hash = '#view=markdown';
@@ -3530,7 +3530,7 @@ main()
 
     // Opening the pinned drawer narrows the page - the application's window resize handler is called
     app.paramsSession.contents = 1;
-    app.renderContents();
+    app.renderContentsResize();
     await flushPromises();
     assert.notEqual(window.document.getElementById('markdownUpContents'), null);
     assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
@@ -3545,11 +3545,199 @@ main()
     // The drawer over the page doesn't change the page's width
     pinned = false;
     app.paramsSession.contents = 1;
-    app.renderContents();
+    app.renderContentsResize();
     await flushPromises();
     assert.notEqual(window.document.getElementById('markdownUpContents'), null);
     assert(window.document.body.innerHTML.endsWith('<p>Width: 1024</p>'));
     assert.equal(app.createScriptOptions().windowWidthFn(), 1024);
+});
+
+
+test('MarkdownUp, contents window width, no resize handler', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#subtitle';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.matchMedia = () => ({'matches': true});
+    const scrolls = voiceScrolls(window);
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+if !systemGlobalGet('vPage'):
+    markdownPrint('# Title', '', '## Subtitle', '')
+endif
+markdownPrint('Width: ' + windowWidth())
+~~~
+`});
+
+    // The page's sections aren't known until it's rendered, so it's rendered before the pinned drawer opens - as it
+    // used the window's width (and has no window resize handler), it's rendered again for its width
+    await app.render();
+    assert.equal(app.runtimeCount, 2);
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
+    assert.deepEqual(scrolls, []);
+    assert.equal(window.location.hash, '#subtitle');
+
+    // A page with no sections closes the drawer - it's rendered again for its width
+    window.location.hash = '#var.vPage=2';
+    await app.render();
+    assert.equal(app.runtimeCount, 4);
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 1024</p>'));
+
+    // A page with sections again
+    window.location.hash = '#';
+    await app.render();
+    assert.equal(app.runtimeCount, 6);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
+
+    // A forced render with the drawer open is rendered once
+    await app.render(true);
+    assert.equal(app.runtimeCount, 7);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
+
+    // Closing the drawer renders the page again for its width
+    window.document.querySelector('.contents-close').click();
+    await flushPromises();
+    assert.equal(app.runtimeCount, 8);
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 1024</p>'));
+});
+
+
+test('MarkdownUp, contents window width, sections by width, resize handler', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.matchMedia = () => ({'matches': true});
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+function main():
+    if windowWidth() > 1000:
+        markdownPrint('# Title', '')
+    endif
+    markdownPrint('Width: ' + windowWidth())
+endfunction
+
+windowSetResize(main)
+main()
+~~~
+`});
+
+    // The page has sections only at its full width - its window resize handler is called only once
+    await app.render();
+    await flushPromises();
+    assert.equal(app.runtimeCount, 1);
+    assert.equal(app.pageResizing, false);
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
+});
+
+
+// Helper function to get the page's header IDs
+function headerIds(window) {
+    return Array.from(window.document.querySelectorAll('h1, h2, h3')).map((header) => header.id);
+}
+
+
+test('MarkdownUp, header IDs, update', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+function main():
+    markdownPrint('# Title', '', '## Sub', '', '## Sub')
+endfunction
+
+windowSetResize(main)
+main()
+~~~
+`});
+    await app.render();
+    assert.deepEqual(headerIds(window), ['title', 'sub', 'sub2']);
+
+    // An update replaces the page - its headers have the same IDs
+    await app.runtimeWindowResize();
+    assert.deepEqual(headerIds(window), ['title', 'sub', 'sub2']);
+    await app.runtimeWindowResize();
+    assert.deepEqual(headerIds(window), ['title', 'sub', 'sub2']);
+});
+
+
+test('MarkdownUp, header IDs, update document reset', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#var.vX=1';
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+function update():
+    systemGlobalSet('count', count + 1)
+    if count == 1:
+        documentSetReset('reset')
+    endif
+    markdownPrint('## Early')
+    elementModelRender([ \
+        {'svg': 'svg'}, \
+        {'html': 'p', 'attr': {'class': 'note'}, 'elem': {'text': 'Note'}}, \
+        {'html': 'h3', 'attr': {'id': 'script'}, 'elem': {'text': 'Script'}} \
+    ])
+    markdownPrint('## Early', '', '## Title')
+endfunction
+
+count = 0
+windowSetResize(update)
+markdownPrint('# Title')
+elementModelRender({'html': 'div', 'attr': {'id': 'reset'}})
+markdownPrint('## Early')
+~~~
+`});
+    await app.render();
+    assert.deepEqual(headerIds(window), ['var.vX=1&title', 'var.vX=1&early']);
+
+    // An update replaces the part of the page after the document reset element - its headers' IDs are unique among
+    // those of the part that remains
+    await app.runtimeWindowResize();
+    assert.deepEqual(headerIds(window), ['var.vX=1&title', 'var.vX=1&early', 'script', 'var.vX=1&early2', 'var.vX=1&title2']);
+
+    // An update replaces the page
+    await app.runtimeWindowResize();
+    assert.deepEqual(headerIds(window), ['var.vX=1&early', 'script', 'var.vX=1&early2', 'var.vX=1&title']);
+    await app.runtimeWindowResize();
+    assert.deepEqual(headerIds(window), ['var.vX=1&early', 'script', 'var.vX=1&early2', 'var.vX=1&title']);
+});
+
+
+test('MarkdownUp, contents window width, sections by width', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.matchMedia = () => ({'matches': true});
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+if windowWidth() > 1000:
+    markdownPrint('# Title', '')
+endif
+markdownPrint('Width: ' + windowWidth())
+~~~
+`});
+
+    // The page has sections only at its full width - it's rendered again for its width only once
+    await app.render();
+    assert.equal(app.runtimeCount, 2);
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
+});
+
+
+test('MarkdownUp, contents window width, unused', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.matchMedia = () => ({'matches': true});
+    const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
+
+    // The page doesn't use the window's width, so it's rendered once
+    await app.render();
+    assert.equal(app.runtimeCount, 1);
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
 });
 
 
@@ -3651,6 +3839,13 @@ test('MarkdownUp, contents read aloud', async () => {
     await flushTasks();
     assert.deepEqual(picovox.calls.slice(callCount).map(([text]) => text), ['Section Three', 'The end.']);
     assert.equal(window.document.getElementById('markdownUpContents'), contents);
+
+    // Reading aloud from a section does nothing as the page renders (it has nothing to read yet)
+    const rendered = app.render(true);
+    contents.querySelector('[aria-label=\'Read aloud from "Section Two"\']').click();
+    assert.equal(app.voice.playback.position, 4);
+    await rendered;
+    await flushTasks();
 
     // Closing the voice playback unmarks the section
     window.document.querySelector('#markdownUpVoiceDefault [aria-label=Close]').click();

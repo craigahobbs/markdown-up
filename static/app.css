@@ -344,8 +344,14 @@ button.menu-item:hover, a.menu-item:hover {
     .contents-backdrop {
         display: none;
     }
+    /* Content wider than the page beside the drawer (e.g., a table) scrolls within the page - it would otherwise be
+       under the drawer. The document's overflow is set so that the body's is the body's own (not the window's). */
+    .markdown-up-contents {
+        overflow: auto;
+    }
     .markdown-up-contents body {
         margin-right: calc(300px + 1.5em);
+        overflow-x: auto;
     }
     .markdown-up-contents .voice-default {
         left: calc(50% - 150px);
@@ -368,6 +374,7 @@ button.menu-item:hover, a.menu-item:hover {
     }
     .markdown-up-contents body {
         margin-right: 1.5em;
+        overflow-x: visible;
     }
 }
 
