@@ -221,12 +221,12 @@ button.menu-item:hover, a.menu-item:hover {
 }
 
 
-/* Contents drawer - over the page, or pinned beside it in wide windows (see contentsPinnedQuery in app.js) */
+/* Contents drawer - over the page, or pinned beside it in wide windows (see contentsPinnedQuery in app.js). Over the
+   page, a click outside of it (on its backdrop, which doesn't dim the page, as the menu's doesn't) closes it. */
 .contents-backdrop {
     position: fixed;
     inset: 0;
     z-index: 15;
-    background: rgb(0, 0, 0, 0.32);
 }
 .contents {
     position: fixed;
@@ -240,6 +240,7 @@ button.menu-item:hover, a.menu-item:hover {
     overflow-y: auto;
     border-left: 1px solid var(--barescript-color-border);
     background: var(--markdown-up-menu-background);
+    box-shadow: 0 6px 24px var(--markdown-up-menu-shadow);
     color: var(--barescript-color-foreground);
     font-size: 14px;
     line-height: 1.2;
@@ -340,19 +341,21 @@ button.menu-item:hover, a.menu-item:hover {
         height: 44px;
     }
 }
-@media (min-width: 900px) {
+@media (min-width: 640px) {
     .contents-backdrop {
         display: none;
     }
-    /* Content wider than the page beside the drawer (e.g., a table) scrolls within the page - it would otherwise be
-       under the drawer. The document's overflow is set so that the body's is the body's own (not the window's). */
-    .markdown-up-contents {
-        overflow: auto;
+    .contents {
+        box-shadow: none;
     }
     .markdown-up-contents body {
         margin-right: calc(300px + 1.5em);
-        overflow-x: auto;
     }
+}
+
+/* The voice playback bar is centered in the window - unless the pinned contents drawer would cover it, then it's
+   centered beside the drawer */
+@media (min-width: 640px) and (max-width: 959px) {
     .markdown-up-contents .voice-default {
         left: calc(50% - 150px);
     }
@@ -374,7 +377,6 @@ button.menu-item:hover, a.menu-item:hover {
     }
     .markdown-up-contents body {
         margin-right: 1.5em;
-        overflow-x: visible;
     }
 }
 

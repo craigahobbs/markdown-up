@@ -3363,7 +3363,7 @@ test('MarkdownUp, contents close', async () => {
     await flushPromises();
     assert.equal(window.document.getElementById('markdownUpContents'), contents);
     assert.equal(window.location.hash, '#section-two');
-    assert.deepEqual(Array.from(new Set(queries)), ['(min-width: 900px)']);
+    assert.deepEqual(Array.from(new Set(queries)), ['(min-width: 640px)']);
 
     // The Markdown source view has no sections, so it has no drawer - it's back on a page with sections
     window.location.hash = '#view=markdown';
