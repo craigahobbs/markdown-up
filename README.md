@@ -109,7 +109,8 @@ block. You can learn more from the
 
 To see the page's sections, click "Contents" in the MarkdownUp menu in the upper-right of the page.
 The contents drawer lists the page's top-level headers - the same sections that reading aloud skips
-by. Click a section to go to it, or click its play button to read the page aloud from there. The
+by. Click a section to go to it, or click its play button to read the page aloud from there - the
+section being read has a pause button instead, which pauses and resumes like the playback bar's. The
 drawer marks the section you've scrolled to and, while the page is read aloud, the section being
 read. In wide windows, the drawer stays open beside the page; in narrow windows, it opens over the
 page and closes when you pick a section. The menu shows "Contents" when the page has at least two

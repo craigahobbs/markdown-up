@@ -3185,20 +3185,28 @@ function contentsElements(sections) {
                         }
                     ]
                 },
-                sections.map(({level, text, id, read = true, reading = false}) => ({
-                    'html': 'div',
-                    'attr': {'class': `contents-item contents-level-${level}${reading ? ' contents-reading' : ''}`},
-                    'elem': [
-                        {'html': 'a', 'attr': {'class': 'contents-link', 'href': `#${id}`}, 'elem': {'text': text}},
-                        !read ? null : {
-                            'html': 'button',
-                            'attr': {'type': 'button', 'class': 'contents-read', 'aria-label': `Read aloud from "${text}"`},
-                            'elem': (reading
-                                ? iconElements('M3,9 L7,9 L12,5 L12,19 L7,15 L3,15 Z M16,9 A4,4,0,0,1,16,15 M18.5,6 A8,8,0,0,1,18.5,18', 16)
-                                : iconElements('M9,6 L18,12 L9,18 Z', 14, true))
-                        }
-                    ]
-                }))
+                sections.map(({level, text, id, read = true, reading = null}) => {
+                    let readLabel = `Read aloud from "${text}"`;
+                    let readPath = 'M9,6 L18,12 L9,18 Z';
+                    if (reading === 'playing') {
+                        readLabel = 'Pause reading aloud';
+                        readPath = 'M8,6 H11 V18 H8 Z M13,6 H16 V18 H13 Z';
+                    } else if (reading === 'paused') {
+                        readLabel = 'Resume reading aloud';
+                    }
+                    return {
+                        'html': 'div',
+                        'attr': {'class': `contents-item contents-level-${level}${reading !== null ? ' contents-reading' : ''}`},
+                        'elem': [
+                            {'html': 'a', 'attr': {'class': 'contents-link', 'href': `#${id}`}, 'elem': {'text': text}},
+                            !read ? null : {
+                                'html': 'button',
+                                'attr': {'type': 'button', 'class': 'contents-read', 'aria-label': readLabel},
+                                'elem': iconElements(readPath, 14, true)
+                            }
+                        ]
+                    };
+                })
             ]
         }
     ];
@@ -3246,7 +3254,7 @@ test('MarkdownUp, contents', async () => {
     const contents = window.document.getElementById('markdownUpContents');
     assert.equal(contents, window.document.body.firstChild);
     assert(window.document.documentElement.classList.contains('markdown-up-contents'));
-    assert.deepEqual(deleteElementCallbacks(app.contentsElements(app.contentsSections(), null)), contentsElements(contentsSections));
+    assert.deepEqual(deleteElementCallbacks(app.contentsElements(app.contentsSections(), null, false)), contentsElements(contentsSections));
 
     // The current section is the last section whose header is scrolled above the top quarter of the window
     assert.deepEqual(contentsLinks(window), [
@@ -3768,7 +3776,7 @@ test('MarkdownUp, contents sections', async () => {
     ];
     setHeaderTops(window, {'one': 500});
     app.renderContents();
-    assert.deepEqual(deleteElementCallbacks(app.contentsElements(app.contentsSections(), null)), contentsElements([
+    assert.deepEqual(deleteElementCallbacks(app.contentsElements(app.contentsSections(), null, false)), contentsElements([
         {'level': 1, 'text': 'One', 'id': 'one'},
         {'level': 0, 'text': '* * *', 'id': 'stars', 'read': false}
     ]));
@@ -3811,8 +3819,12 @@ test('MarkdownUp, contents read aloud', async () => {
     // The section being read aloud is marked, and the drawer scrolls to it
     assert.equal(app.voice.sectionId(), 'the-title');
     assert.deepEqual(
-        deleteElementCallbacks(app.contentsElements(app.contentsSections(), 'the-title')),
-        contentsElements([{...contentsSections[0], 'reading': true}, ...contentsSections.slice(1)])
+        deleteElementCallbacks(app.contentsElements(app.contentsSections(), 'the-title', true)),
+        contentsElements([{...contentsSections[0], 'reading': 'playing'}, ...contentsSections.slice(1)])
+    );
+    assert.deepEqual(
+        deleteElementCallbacks(app.contentsElements(app.contentsSections(), 'the-title', false)),
+        contentsElements([{...contentsSections[0], 'reading': 'paused'}, ...contentsSections.slice(1)])
     );
     const readingLinks = () => Array.from(contents.querySelectorAll('.contents-reading .contents-link')).map((link) => link.textContent);
     assert.deepEqual(readingLinks(), ['The Title']);
@@ -3833,17 +3845,50 @@ test('MarkdownUp, contents read aloud', async () => {
     assert.equal(window.location.hash, '#section-three');
     assert.deepEqual(readingLinks(), ['Section Three']);
     assert.notEqual(window.document.activeElement, readButton);
-    assert.equal(window.document.activeElement.getAttribute('aria-label'), 'Read aloud from "Section Three"');
+    assert.equal(window.document.activeElement.getAttribute('aria-label'), 'Pause reading aloud');
     assert.equal(bar.firstChild, barVoice);
     assert.deepEqual(scrolled, [['The Title', {'block': 'nearest'}], ['Section Three', {'block': 'nearest'}]]);
     await flushTasks();
     assert.deepEqual(picovox.calls.slice(callCount).map(([text]) => text), ['Section Three', 'The end.']);
     assert.equal(window.document.getElementById('markdownUpContents'), contents);
 
+    // The section being read aloud's button pauses the playback, as the voice playback bar's does - and the bar's
+    // pause and play change the section's button
+    const readButtons = () => Array.from(contents.querySelectorAll('.contents-read')).map((button) => button.getAttribute('aria-label'));
+    assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Pause reading aloud']);
+    contents.querySelector('[aria-label=\'Pause reading aloud\']').click();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Play', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
+    assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Resume reading aloud']);
+    assert.deepEqual(readingLinks(), ['Section Three']);
+    voiceButtons(bar).Play.click();
+    assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Pause reading aloud']);
+    voiceButtons(bar).Pause.click();
+    assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Resume reading aloud']);
+
+    // The paused section's button plays (resumes) the playback where it paused
+    const resumeCount = picovox.calls.length;
+    contents.querySelector('[aria-label=\'Resume reading aloud\']').click();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
+    assert.equal(app.voice.playback.run.position, 4);
+    assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Pause', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
+    assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Pause reading aloud']);
+    await flushTasks();
+    assert.equal(picovox.calls.length, resumeCount);
+
+    // Reading aloud from another section while paused starts there - the paused place is lost
+    contents.querySelector('[aria-label=\'Pause reading aloud\']').click();
+    contents.querySelector('[aria-label=\'Read aloud from "The Title"\']').click();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
+    assert.equal(app.voice.playback.position, 0);
+    assert.deepEqual(readingLinks(), ['The Title']);
+    assert.deepEqual(readButtons(), ['Pause reading aloud', 'Read aloud from "Section Two"', 'Read aloud from "Section Three"']);
+    await flushTasks();
+
     // Reading aloud from a section does nothing as the page renders (it has nothing to read yet)
     const rendered = app.render(true);
     contents.querySelector('[aria-label=\'Read aloud from "Section Two"\']').click();
-    assert.equal(app.voice.playback.position, 4);
+    assert.equal(app.voice.playback.position, 0);
     await rendered;
     await flushTasks();
 
@@ -3851,7 +3896,7 @@ test('MarkdownUp, contents read aloud', async () => {
     window.document.querySelector('#markdownUpVoiceDefault [aria-label=Close]').click();
     assert.equal(app.voice.state(), null);
     assert.deepEqual(readingLinks(), []);
-    assert.equal(scrolled.length, 2);
+    assert.equal(scrolled.length, 3);
 
     // A script's voice playback doesn't mark the section
     app.createScriptOptions().voice.speak('# The Title\n\nHello.', true, null);
