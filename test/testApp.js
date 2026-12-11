@@ -55,7 +55,7 @@ function menuBurgerElements({menu = false} = {}) {
 
 // Helper function to create the menu elements
 function menuElements({
-    darkMode = false, debug = false, fontSize = 12, fontSizeDown = true, fontSizeUp = true,
+    contents = null, darkMode = false, debug = false, fontSize = 12, fontSizeDown = true, fontSizeUp = true,
     helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, viewMarkdown = false
 } = {}) {
     const itemElements = (label, path, checked = null) => ({
@@ -99,6 +99,9 @@ function menuElements({
             'attr': {'class': 'menu', 'role': 'menu'},
             'elem': [
                 itemElements('Read aloud', 'M3,9 L7,9 L12,5 L12,19 L7,15 L3,15 Z M16,9 A4,4,0,0,1,16,15 M18.5,6 A8,8,0,0,1,18.5,18'),
+                contents === null ? null : itemElements(
+                    'Contents', 'M3,5 L5,5 M8,5 L21,5 M7,12 L9,12 M12,12 L21,12 M7,19 L9,19 M12,19 L21,19', contents
+                ),
                 separatorElements,
                 itemElements('Dark mode', 'M16,3 A10,10,0,1,1,3,18 A14,14,0,0,0,17,3 Z', darkMode),
                 stepperElements('Font size', 'M4,21 L12,3 L20,21 M7.5,14 L16.5,14', `${fontSize}pt`, fontSizeDown, fontSizeUp),
@@ -1114,6 +1117,59 @@ test('MarkdownUp, render location hash', async () => {
     assert.equal(window.document.title, '');
     assert(window.document.body.innerHTML.startsWith('<div class="menu-burger">'));
     assert.equal(window.location.href, `${jsdomURL}#var.vName='test'&subtitle`);
+});
+
+
+test('MarkdownUp, render location hash, forced render', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+
+    // The application's window, with its location's navigations recorded
+    const navigations = [];
+    const location = {
+        get hash() {
+            return window.location.hash;
+        },
+        get href() {
+            return window.location.href;
+        },
+        set href(url) {
+            navigations.push(url);
+            window.location.href = url;
+        }
+    };
+    const appWindow = new Proxy(window, {
+        get(target, name) {
+            if (name === 'location') {
+                return location;
+            }
+            const value = target[name];
+            return typeof value === 'function' ? value.bind(target) : value;
+        }
+    });
+    const app = new MarkdownUp(appWindow, {'markdownText': '# Title\n\n## Subtitle'});
+
+    // Rendering a page with a header ID navigates to the header
+    window.location.hash = '#subtitle';
+    await app.render();
+    assert.notEqual(window.document.getElementById('subtitle'), null);
+    assert.deepEqual(navigations, ['#subtitle']);
+    assert.equal(appWindow.location.href, `${jsdomURL}#subtitle`);
+
+    // Rendering the unchanged page does nothing
+    await app.render();
+    assert.deepEqual(navigations, ['#subtitle']);
+
+    // A forced render (e.g., the menu's) doesn't navigate to the header - the page stays where it's scrolled to
+    await app.render(true);
+    window.document.querySelector('.menu-button').click();
+    await flushPromises();
+    assert.notEqual(window.document.querySelector('.menu'), null);
+    assert.deepEqual(navigations, ['#subtitle']);
+
+    // Rendering another page with a header ID navigates to the header
+    window.location.hash = "#var.vName='test'&title";
+    await app.render();
+    assert.deepEqual(navigations, ['#subtitle', "#var.vName='test'&title"]);
 });
 
 
@@ -2534,6 +2590,19 @@ function voiceButtons(bar) {
 }
 
 
+// Helper to record the page's scrolls - the ID of each element scrolled to, and the arguments of each window scroll
+function voiceScrolls(window) {
+    const scrolls = [];
+    window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {
+        scrolls.push(this.id);
+    };
+    window.scrollTo = (...args) => {
+        scrolls.push(args);
+    };
+    return scrolls;
+}
+
+
 // Helper function to create the voice playback bar elements
 function voiceElements({playing = true, rate = 1, voice = 'Michael'} = {}) {
     const buttonElements = (label, path, fill = true, isPrimary = false) => ({
@@ -2627,14 +2696,33 @@ Goodbye.
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
     assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Pause', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
 
-    // Skip forward, skip back, and rewind
+    // Skip forward, skip back, and rewind - the page scrolls to the section's header, or to its top
+    const scrolls = voiceScrolls(window);
+    const urlBefore = window.location.href;
     voiceButtons(bar)['Skip forward'].click();
     assert.equal(app.voice.playback.run.position, 2);
+    assert.deepEqual(scrolls, ['section-two']);
     voiceButtons(bar)['Skip back'].click();
     assert.equal(app.voice.playback.run.position, 0);
+    assert.deepEqual(scrolls, ['section-two', [0, 0]]);
     voiceButtons(bar)['Skip forward'].click();
     voiceButtons(bar).Rewind.click();
     assert.equal(app.voice.playback.run.position, 0);
+    assert.deepEqual(scrolls, ['section-two', [0, 0], 'section-two', [0, 0]]);
+    assert.equal(window.location.href, urlBefore);
+
+    // Skip forward from the last section doesn't move the playback, so the page doesn't scroll
+    voiceButtons(bar)['Skip forward'].click();
+    voiceButtons(bar)['Skip forward'].click();
+    assert.equal(app.voice.playback.run.position, 2);
+    assert.deepEqual(scrolls, ['section-two', [0, 0], 'section-two', [0, 0], 'section-two']);
+    voiceButtons(bar).Rewind.click();
+    scrolls.length = 0;
+
+    // The page doesn't scroll to a section without a header ID, or to a header that's no longer in the page
+    app.voiceMoved({'start': false, 'sectionId': null});
+    app.voiceMoved({'start': false, 'sectionId': 'unknown'});
+    assert.deepEqual(scrolls, []);
 
     // Change the voice and the speaking rate
     assert.equal(voiceButtons(bar).Voice.textContent, 'Michael');
@@ -2780,6 +2868,14 @@ markdownPrint('State: ' + jsonStringify(voiceState()))
     scriptOptions.voice.setText('Hello there. More text. And mo', true);
     await flushTasks();
     assert.deepEqual(picovox.calls.map(([text]) => text), ['Hello there.', 'More text.', 'And mo']);
+
+    // Moving a script's voice playback doesn't scroll the page
+    const scrolls = voiceScrolls(window);
+    voiceButtons(window.document.getElementById('markdownUpVoiceDefault')).Rewind.click();
+    assert.equal(app.voice.playback.run.position, 0);
+    assert.deepEqual(scrolls, []);
+    await flushTasks();
+    picovox.calls.splice(3);
 
     // A script's voice playback continues on a new page
     window.location.hash = '#var.vPage=2';
@@ -3034,4 +3130,547 @@ markdownPrint('State: ' + jsonStringify(voiceState()))
     app.createScriptOptions().voice.close();
     assert.deepEqual(audioContext.sources.map((source) => source.stopped), [true, true]);
     assert.equal(app.voice.lines.size, 0);
+});
+
+
+//
+// Contents drawer
+//
+
+
+// The contents drawer test Markdown - its sections are "the-title", "section-two", and "section-three"
+const contentsMarkdown = `\
+[Home](#home)
+
+# The Title
+
+Hello there.
+
+## Section Two
+
+Goodbye.
+
+### Section Three
+
+The end.
+`;
+
+
+// The contents drawer test Markdown's sections
+const contentsSections = [
+    {'level': 0, 'text': 'The Title', 'id': 'the-title'},
+    {'level': 1, 'text': 'Section Two', 'id': 'section-two'},
+    {'level': 2, 'text': 'Section Three', 'id': 'section-three'}
+];
+
+
+// Helper function to create the contents drawer elements
+function contentsElements(sections) {
+    return [
+        {'html': 'div', 'attr': {'class': 'contents-backdrop'}},
+        {
+            'html': 'nav',
+            'attr': {'class': 'contents', 'aria-label': 'Contents'},
+            'elem': [
+                {
+                    'html': 'div',
+                    'attr': {'class': 'contents-header'},
+                    'elem': [
+                        iconElements('M3,5 L5,5 M8,5 L21,5 M7,12 L9,12 M12,12 L21,12 M7,19 L9,19 M12,19 L21,19'),
+                        {'html': 'span', 'attr': {'class': 'contents-title'}, 'elem': {'text': 'Contents'}},
+                        {
+                            'html': 'button',
+                            'attr': {'type': 'button', 'class': 'contents-close', 'aria-label': 'Close contents'},
+                            'elem': iconElements('M7,7 L17,17 M17,7 L7,17')
+                        }
+                    ]
+                },
+                sections.map(({level, text, id, read = true, reading = false}) => ({
+                    'html': 'div',
+                    'attr': {'class': `contents-item contents-level-${level}${reading ? ' contents-reading' : ''}`},
+                    'elem': [
+                        {'html': 'a', 'attr': {'class': 'contents-link', 'href': `#${id}`}, 'elem': {'text': text}},
+                        !read ? null : {
+                            'html': 'button',
+                            'attr': {'type': 'button', 'class': 'contents-read', 'aria-label': `Read aloud from "${text}"`},
+                            'elem': (reading
+                                ? iconElements('M3,9 L7,9 L12,5 L12,19 L7,15 L3,15 Z M16,9 A4,4,0,0,1,16,15 M18.5,6 A8,8,0,0,1,18.5,18', 16)
+                                : iconElements('M9,6 L18,12 L9,18 Z', 14, true))
+                        }
+                    ]
+                }))
+            ]
+        }
+    ];
+}
+
+
+// Helper function to get the contents drawer's links - each [text, href, aria-current]
+function contentsLinks(window) {
+    return Array.from(window.document.querySelectorAll('#markdownUpContents .contents-link')).map(
+        (link) => [link.textContent, link.getAttribute('href'), link.getAttribute('aria-current')]
+    );
+}
+
+
+// Helper function to set the page's header positions (the top of each header's bounding rectangle, by ID)
+function setHeaderTops(window, tops) {
+    for (const [id, top] of Object.entries(tops)) {
+        window.document.getElementById(id).getBoundingClientRect = () => ({top});
+    }
+}
+
+
+test('MarkdownUp, contents', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
+    await app.render();
+    assert.deepEqual(
+        deleteElementCallbacks(app.burgerElements())[0],
+        [menuBurgerElements({'menu': true}), menuElements({'contents': false})]
+    );
+    assert.equal(menuItem(window, 'Contents').getAttribute('aria-checked'), 'false');
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(!window.document.documentElement.classList.contains('markdown-up-contents'));
+
+    // Scrolling the page does nothing while the drawer is closed
+    window.dispatchEvent(new window.Event('scroll'));
+
+    // Click the contents menu item - the drawer opens and the menu closes
+    menuItem(window, 'Contents').click();
+    await flushPromises();
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{"contents":1}');
+    assert.equal(window.document.querySelector('.menu'), null);
+    const contents = window.document.getElementById('markdownUpContents');
+    assert.equal(contents, window.document.body.firstChild);
+    assert(window.document.documentElement.classList.contains('markdown-up-contents'));
+    assert.deepEqual(deleteElementCallbacks(app.contentsElements(app.contentsSections(), null)), contentsElements(contentsSections));
+
+    // The current section is the last section whose header is scrolled above the top quarter of the window
+    assert.deepEqual(contentsLinks(window), [
+        ['The Title', '#the-title', null],
+        ['Section Two', '#section-two', null],
+        ['Section Three', '#section-three', 'location']
+    ]);
+    setHeaderTops(window, {'the-title': -100, 'section-two': 100, 'section-three': 600});
+    window.dispatchEvent(new window.Event('scroll'));
+    assert.deepEqual(contentsLinks(window), [
+        ['The Title', '#the-title', null],
+        ['Section Two', '#section-two', 'location'],
+        ['Section Three', '#section-three', null]
+    ]);
+    setHeaderTops(window, {'the-title': 600, 'section-two': 700, 'section-three': 800});
+    window.dispatchEvent(new window.Event('scroll'));
+    assert.deepEqual(contentsLinks(window), [
+        ['The Title', '#the-title', null],
+        ['Section Two', '#section-two', null],
+        ['Section Three', '#section-three', null]
+    ]);
+
+    // Rendering the page again leaves the drawer in place - unchanged, it isn't rendered again
+    const contentsNav = contents.firstChild;
+    await app.render(true);
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+    assert.equal(window.document.body.firstChild, contents);
+    assert.equal(contents.firstChild, contentsNav);
+
+    // The drawer is left as it is while the page renders
+    const rendered = app.render(true);
+    assert.equal(app.pageElements, null);
+    app.renderContents();
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+    await rendered;
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+    assert.equal(contents.firstChild, contentsNav);
+    assert(window.document.body.innerHTML.endsWith('<p>The end.</p>'));
+    assert.equal(window.document.querySelectorAll('.menu-burger').length, 1);
+
+    // The contents menu item closes the drawer
+    window.document.querySelector('.menu-button').click();
+    await flushPromises();
+    assert.equal(menuItem(window, 'Contents').getAttribute('aria-checked'), 'true');
+    menuItem(window, 'Contents').click();
+    await flushPromises();
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{}');
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(!window.document.documentElement.classList.contains('markdown-up-contents'));
+    assert(window.document.body.innerHTML.endsWith('<p>The end.</p>'));
+});
+
+
+test('MarkdownUp, contents close', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
+    const open = () => {
+        app.paramsSession.contents = 1;
+        window.sessionStorage.setItem('MarkdownUp', JSON.stringify(app.paramsSession));
+        app.renderContents();
+        return window.document.getElementById('markdownUpContents');
+    };
+    await app.render();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+
+    // The close button closes the drawer (without rendering the page)
+    const bodyLast = window.document.body.lastChild;
+    window.document.querySelector('.contents-close').click();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{}');
+    assert.equal(window.document.body.lastChild, bodyLast);
+
+    // A click on the backdrop closes the drawer
+    open().querySelector('.contents-backdrop').click();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+
+    // The escape key closes the drawer if it has the focus
+    let contents = open();
+    window.document.body.focus();
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {'key': 'Escape'}));
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+    contents.querySelector('.contents-link').focus();
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {'key': 'a'}));
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {'key': 'Escape'}));
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    window.dispatchEvent(new window.KeyboardEvent('keydown', {'key': 'Escape'}));
+
+    // Navigating to a section closes the drawer over the page
+    open().querySelector('.contents-link').click();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+    await flushPromises();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert.equal(window.location.hash, '#the-title');
+
+    // Navigating to a section leaves the drawer pinned beside the page
+    const queries = [];
+    window.matchMedia = (query) => {
+        queries.push(query);
+        return {'matches': true};
+    };
+    contents = open();
+    contents.querySelectorAll('.contents-link')[1].click();
+    await flushPromises();
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+    assert.equal(window.location.hash, '#section-two');
+    assert.deepEqual(queries, ['(min-width: 900px)']);
+
+    // The Markdown source view has no sections, so it has no drawer - it's back on a page with sections
+    window.location.hash = '#view=markdown';
+    await app.render();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(!window.document.documentElement.classList.contains('markdown-up-contents'));
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{"contents":1}');
+    assert.notEqual(window.document.querySelector('.markdown'), null);
+    window.location.hash = '#';
+    await app.render();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+});
+
+
+test('MarkdownUp, contents page place', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
+    await app.render();
+    const scrolls = [];
+    window.scrollBy = (...args) => {
+        scrolls.push(args);
+    };
+
+    // The page has no place before it's laid out
+    assert.equal(app.pagePlace(), null);
+
+    // The page's place is its first element (the innermost one) that's at or below the top of the window - the menu
+    // burger is fixed, and the title is above the window. Its top depends on the page's width (the drawer is pinned).
+    const {classList} = window.document.documentElement;
+    const tops = {'closed': -5, 'open': -45};
+    const placeRect = () => {
+        const top = tops[classList.contains('markdown-up-contents') ? 'open' : 'closed'];
+        return {top, 'bottom': top + 60};
+    };
+    const burger = window.document.querySelector('.menu-burger');
+    const paragraph = window.document.querySelector('h2 + p');
+    const span = window.document.createElement('span');
+    paragraph.append(span);
+    burger.getBoundingClientRect = () => ({'top': 8, 'bottom': 44});
+    window.document.getElementById('the-title').getBoundingClientRect = () => ({'top': -500, 'bottom': -470});
+    paragraph.getBoundingClientRect = placeRect;
+    span.getBoundingClientRect = placeRect;
+    window.getComputedStyle = (element) => ({'position': element === burger ? 'fixed' : 'static'});
+    assert.deepEqual(app.pagePlace(), [span, -5]);
+
+    // Opening the drawer keeps the page's place
+    app.paramsSession.contents = 1;
+    app.renderContents();
+    assert(classList.contains('markdown-up-contents'));
+    assert.deepEqual(scrolls, [[0, -40]]);
+
+    // Rendering the open drawer again doesn't scroll the page
+    app.renderContents();
+    assert.deepEqual(scrolls, [[0, -40]]);
+
+    // Closing the drawer keeps the page's place
+    window.document.querySelector('.contents-close').click();
+    assert(!classList.contains('markdown-up-contents'));
+    assert.deepEqual(scrolls, [[0, -40], [0, 40]]);
+
+    // The page isn't scrolled if its place doesn't move (the drawer is over the page)
+    tops.open = -5;
+    app.paramsSession.contents = 1;
+    app.renderContents();
+    assert(classList.contains('markdown-up-contents'));
+    assert.deepEqual(scrolls, [[0, -40], [0, 40]]);
+});
+
+
+test('MarkdownUp, contents navigate', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#var.vPage=2';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.matchMedia = () => ({'matches': true});
+    const scrolls = voiceScrolls(window);
+    const [app] = testVoiceApp(window, {'markdownText': '## One\n\nHello'});
+    await app.render();
+
+    // The page's sections - a Markdown header (its ID is the page's URL hash for the header), a header with an ID
+    // that's set by an application, and a header that's not in the page
+    const results = window.document.createElement('h2');
+    results.id = 'results';
+    window.document.body.append(results);
+    app.pageElements = [
+        {'html': 'h2', 'attr': {'id': 'var.vPage=2&one'}, 'elem': {'text': 'One'}},
+        {'html': 'h2', 'attr': {'id': 'results'}, 'elem': {'text': 'Results'}},
+        {'html': 'h2', 'attr': {'id': 'missing'}, 'elem': {'text': 'Missing'}},
+        {'html': 'h2', 'attr': {'id': 'a=b'}, 'elem': {'text': 'Equals'}}
+    ];
+    app.renderContents();
+    const contents = window.document.getElementById('markdownUpContents');
+    let clickPrevented = null;
+    window.document.addEventListener('click', (event) => {
+        clickPrevented = event.defaultPrevented;
+    });
+    const linkClick = (text) => {
+        Array.from(contents.querySelectorAll('.contents-link')).find((elem) => elem.textContent === text).click();
+        return clickPrevented;
+    };
+
+    // An application's header is scrolled to - navigating to it would change the page's hash parameters
+    assert.equal(linkClick('Results'), true);
+    assert.deepEqual(scrolls, ['results']);
+    assert.equal(window.location.hash, '#var.vPage=2');
+
+    // A header that's not in the page isn't scrolled to
+    assert.equal(linkClick('Missing'), true);
+    assert.equal(linkClick('Equals'), true);
+    assert.deepEqual(scrolls, ['results']);
+    assert.equal(window.location.hash, '#var.vPage=2');
+
+    // Reading aloud from an application's header scrolls to it (and the drawer scrolls to its section)
+    contents.querySelector('[aria-label=\'Read aloud from "Results"\']').click();
+    assert.equal(app.voice.playback.position, 1);
+    assert.deepEqual(scrolls, ['results', '', 'results']);
+    assert.equal(window.location.hash, '#var.vPage=2');
+    app.voice.close();
+
+    // A Markdown header is navigated to
+    assert.equal(linkClick('One'), false);
+    await flushTasks();
+    assert.deepEqual(scrolls, ['results', '', 'results']);
+    assert.equal(window.location.hash, '#var.vPage=2&one');
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+});
+
+
+test('MarkdownUp, contents focus', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
+    await app.render();
+    const contents = window.document.getElementById('markdownUpContents');
+
+    // The drawer changes (the page has fewer sections) - the keyboard focus stays in the drawer
+    const links = contents.querySelectorAll('.contents-link');
+    links[links.length - 1].focus();
+    app.pageElements = [{'html': 'h2', 'attr': {'id': 'one'}, 'elem': {'text': 'One'}}];
+    app.renderContents();
+    assert.deepEqual(contentsLinks(window), [['One', '#one', null]]);
+    assert.equal(window.document.activeElement, contents.querySelector('.contents-close'));
+
+    // The drawer changes without the keyboard focus - the focus is left where it is
+    window.document.activeElement.blur();
+    app.pageElements = [{'html': 'h2', 'attr': {'id': 'two'}, 'elem': {'text': 'Two'}}];
+    app.renderContents();
+    assert.deepEqual(contentsLinks(window), [['Two', '#two', null]]);
+    assert.equal(window.document.activeElement, window.document.body);
+});
+
+
+test('MarkdownUp, contents window width', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    let pinned = true;
+    window.matchMedia = () => ({'matches': pinned});
+    const app = new MarkdownUp(window, {'markdownText': `\
+~~~ markdown-script
+function main():
+    markdownPrint('# Title', '', 'Width: ' + windowWidth())
+endfunction
+
+windowSetResize(main)
+main()
+~~~
+`});
+    await app.render();
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 1024</p>'));
+    assert.equal(app.createScriptOptions().windowWidthFn(), 1024);
+
+    // Opening the pinned drawer narrows the page - the application's window resize handler is called
+    app.paramsSession.contents = 1;
+    app.renderContents();
+    await flushPromises();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 724</p>'));
+    assert.equal(app.createScriptOptions().windowWidthFn(), 724);
+
+    // Closing the pinned drawer widens the page
+    window.document.querySelector('.contents-close').click();
+    await flushPromises();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 1024</p>'));
+
+    // The drawer over the page doesn't change the page's width
+    pinned = false;
+    app.paramsSession.contents = 1;
+    app.renderContents();
+    await flushPromises();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+    assert(window.document.body.innerHTML.endsWith('<p>Width: 1024</p>'));
+    assert.equal(app.createScriptOptions().windowWidthFn(), 1024);
+});
+
+
+test('MarkdownUp, contents no menu', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    const app = new MarkdownUp(window, {'markdownText': contentsMarkdown, 'menu': false});
+    await app.render();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+});
+
+
+test('MarkdownUp, contents sections', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    const app = new MarkdownUp(window, {'markdownText': '## One\n\nHello'});
+    await app.render();
+
+    // A section that can't be read aloud has no read aloud button, and a section that isn't in the document is never
+    // the current section
+    app.pageElements = [
+        {'html': 'h2', 'attr': {'id': 'one'}, 'elem': {'text': 'One'}},
+        {'html': 'h1', 'attr': {'id': 'stars'}, 'elem': {'text': '* * *'}},
+        {'html': 'h3', 'elem': {'text': 'No ID'}},
+        {'html': 'h3', 'attr': {'id': ''}, 'elem': {'text': 'Empty ID'}}
+    ];
+    setHeaderTops(window, {'one': 500});
+    app.renderContents();
+    assert.deepEqual(deleteElementCallbacks(app.contentsElements(app.contentsSections(), null)), contentsElements([
+        {'level': 1, 'text': 'One', 'id': 'one'},
+        {'level': 0, 'text': '* * *', 'id': 'stars', 'read': false}
+    ]));
+    assert.deepEqual(contentsLinks(window), [
+        ['One', '#one', null],
+        ['* * *', '#stars', null]
+    ]);
+    setHeaderTops(window, {'one': -100});
+    app.contentsCurrent();
+    assert.deepEqual(contentsLinks(window), [
+        ['One', '#one', 'location'],
+        ['* * *', '#stars', null]
+    ]);
+});
+
+
+test('MarkdownUp, contents read aloud', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    window.matchMedia = () => ({'matches': true});
+    const scrolled = [];
+    window.HTMLElement.prototype.scrollIntoView = function scrollIntoView(options) {
+        scrolled.push([this.querySelector('.contents-link').textContent, options]);
+    };
+    const [app, picovox] = testVoiceApp(window, {'markdownText': contentsMarkdown});
+    await app.render();
+
+    // Read the page aloud, then open the drawer - it follows the voice playback bar
+    menuItem(window, 'Read aloud').click();
+    await flushTasks();
+    window.document.querySelector('.menu-button').click();
+    await flushTasks();
+    menuItem(window, 'Contents').click();
+    await flushTasks();
+    const bar = window.document.getElementById('markdownUpVoiceDefault');
+    const contents = window.document.getElementById('markdownUpContents');
+    assert.deepEqual(Array.from(window.document.body.children).slice(0, 2), [bar, contents]);
+
+    // The section being read aloud is marked, and the drawer scrolls to it
+    assert.equal(app.voice.sectionId(), 'the-title');
+    assert.deepEqual(
+        deleteElementCallbacks(app.contentsElements(app.contentsSections(), 'the-title')),
+        contentsElements([{...contentsSections[0], 'reading': true}, ...contentsSections.slice(1)])
+    );
+    const readingLinks = () => Array.from(contents.querySelectorAll('.contents-reading .contents-link')).map((link) => link.textContent);
+    assert.deepEqual(readingLinks(), ['The Title']);
+    assert.deepEqual(scrolled, [['The Title', {'block': 'nearest'}]]);
+
+    // An unchanged section being read aloud isn't scrolled to again
+    app.renderContents();
+    assert.equal(scrolled.length, 1);
+
+    // Read aloud from a section - and navigate to it. The changed drawer keeps the keyboard focus, and the unchanged
+    // voice playback bar isn't rendered again.
+    const callCount = picovox.calls.length;
+    const barVoice = bar.firstChild;
+    const readButton = contents.querySelector('[aria-label=\'Read aloud from "Section Three"\']');
+    readButton.focus();
+    readButton.click();
+    assert.equal(app.voice.playback.position, 4);
+    assert.equal(window.location.hash, '#section-three');
+    assert.deepEqual(readingLinks(), ['Section Three']);
+    assert.notEqual(window.document.activeElement, readButton);
+    assert.equal(window.document.activeElement.getAttribute('aria-label'), 'Read aloud from "Section Three"');
+    assert.equal(bar.firstChild, barVoice);
+    assert.deepEqual(scrolled, [['The Title', {'block': 'nearest'}], ['Section Three', {'block': 'nearest'}]]);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.slice(callCount).map(([text]) => text), ['Section Three', 'The end.']);
+    assert.equal(window.document.getElementById('markdownUpContents'), contents);
+
+    // Closing the voice playback unmarks the section
+    window.document.querySelector('#markdownUpVoiceDefault [aria-label=Close]').click();
+    assert.equal(app.voice.state(), null);
+    assert.deepEqual(readingLinks(), []);
+    assert.equal(scrolled.length, 2);
+
+    // A script's voice playback doesn't mark the section
+    app.createScriptOptions().voice.speak('# The Title\n\nHello.', true, null);
+    assert.notEqual(app.voice.state(), null);
+    assert.deepEqual(readingLinks(), []);
+    app.voice.close();
+
+    // Read aloud from a section closes the drawer over the page
+    window.matchMedia = () => ({'matches': false});
+    contents.querySelector('[aria-label=\'Read aloud from "Section Two"\']').click();
+    assert.equal(app.voice.playback.position, 2);
+    assert.equal(window.location.hash, '#section-two');
+    await flushTasks();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert.notEqual(app.voice.state(), null);
+    app.voice.close();
 });

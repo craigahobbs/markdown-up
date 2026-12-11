@@ -1330,4 +1330,8 @@ test('script library, windowURLObject', async () => {
 test('script library, windowWidth', () => {
     const runtime = testRuntime();
     assert.equal(markdownScriptFunctions.windowWidth([], runtime.options), 1024);
+
+    // The application's window width function, if any
+    runtime.options.windowWidthFn = () => 724;
+    assert.equal(markdownScriptFunctions.windowWidth([], runtime.options), 724);
 });

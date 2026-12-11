@@ -1,7 +1,7 @@
 // Licensed under the MIT License
 // https://github.com/craigahobbs/markdown-up/blob/main/LICENSE
 
-import {MarkdownUpVoice, voiceElementsParagraphs, voiceRates} from '../lib/voice.js';
+import {MarkdownUpVoice, voiceElementsParagraphs, voiceElementsSections, voiceRates} from '../lib/voice.js';
 import {MockAudioContext, flushTasks, mockPicovox} from './voiceMock.js';
 import {markdownElements, markdownParse} from 'bare-script/lib/include.js';
 import {strict as assert} from 'node:assert';
@@ -22,7 +22,8 @@ function testVoice(blocks = 1) {
                 errors.push(message);
             }
         },
-        'setTimeout': (callback) => setTimeout(callback, 0)
+        'setTimeout': (callback) => setTimeout(callback, 0),
+        clearTimeout
     };
     const changes = [];
     const voice = new MarkdownUpVoice(window, () => {
@@ -377,13 +378,13 @@ test('MarkdownUpVoice, skip by section', async () => {
     await flushTasks();
     assert.equal(picovox.calls.length, 4);
     assert.deepEqual(voice.playback.sentences, [
-        {'text': 'Intro one.', 'paragraphStart': true, 'sectionStart': false},
-        {'text': 'Intro two.', 'paragraphStart': false, 'sectionStart': false},
-        {'text': 'First Section', 'paragraphStart': true, 'sectionStart': true},
-        {'text': 'Body one.', 'paragraphStart': true, 'sectionStart': false},
-        {'text': 'Body two.', 'paragraphStart': false, 'sectionStart': false},
-        {'text': 'Second Section', 'paragraphStart': true, 'sectionStart': true},
-        {'text': 'Body three.', 'paragraphStart': true, 'sectionStart': false}
+        {'text': 'Intro one.', 'paragraphStart': true, 'sectionStart': false, 'sectionId': null},
+        {'text': 'Intro two.', 'paragraphStart': false, 'sectionStart': false, 'sectionId': null},
+        {'text': 'First Section', 'paragraphStart': true, 'sectionStart': true, 'sectionId': null},
+        {'text': 'Body one.', 'paragraphStart': true, 'sectionStart': false, 'sectionId': null},
+        {'text': 'Body two.', 'paragraphStart': false, 'sectionStart': false, 'sectionId': null},
+        {'text': 'Second Section', 'paragraphStart': true, 'sectionStart': true, 'sectionId': null},
+        {'text': 'Body three.', 'paragraphStart': true, 'sectionStart': false, 'sectionId': null}
     ]);
 
     // Skip forward to the first section
@@ -921,4 +922,279 @@ test('MarkdownUpVoice, prepare', async () => {
     assert.equal(voice2.picovox, null);
     assert.equal(voice2.loading, null);
     assert.deepEqual(errors, []);
+});
+
+
+//
+// Sections
+//
+
+
+test('voiceElementsParagraphs, section IDs', () => {
+    const elements = markdownElements(markdownParse(`\
+# The Title
+
+Hello.
+
+- item
+
+  ### Nested
+`), {'headerIds': true, 'usedHeaderIds': {}});
+    assert.deepEqual(voiceElementsParagraphs([elements, {'html': 'h2', 'attr': {'class': 'other'}, 'elem': {'text': 'No ID'}}]), [
+        {'text': 'The Title', 'section': true, 'id': 'the-title'},
+        {'text': 'Hello.', 'section': false},
+        {'text': 'item', 'section': false},
+        {'text': 'Nested', 'section': false},
+        {'text': 'No ID', 'section': true}
+    ]);
+});
+
+
+test('voiceElementsSections', () => {
+    const elements = [
+        {'html': 'h1', 'attr': {'id': 'the-title'}, 'elem': {'text': 'The  Title '}},
+        {'html': 'p', 'elem': {'text': 'Hello.'}},
+        {'html': 'hr'},
+        {
+            'html': 'h2',
+            'elem': [{'text': 'No '}, {'html': 'em', 'elem': {'text': 'ID'}}, {'html': 'img'}, {'svg': 'svg'}, {'html': 'span'}, null]
+        },
+        {'html': 'h3', 'attr': {'id': 'image'}, 'elem': {'html': 'img'}},
+        {'html': 'h3'},
+        {'html': 'ul', 'elem': {'html': 'li', 'elem': {'html': 'h4', 'attr': {'id': 'nested'}, 'elem': {'text': 'Nested'}}}},
+        {'html': 'pre', 'elem': {'html': 'h5', 'elem': {'text': 'Code'}}},
+        {'svg': 'svg', 'elem': {'html': 'h5', 'elem': {'text': 'Graphics'}}},
+        {'html': 'div', 'elem': [{'html': 'H6', 'attr': {'class': 'other'}, 'elem': {'text': 42}}]},
+        'text',
+        null
+    ];
+    assert.deepEqual(voiceElementsSections(elements), [
+        {'level': 1, 'text': 'The Title', 'id': 'the-title'},
+        {'level': 2, 'text': 'No ID', 'id': null},
+        {'level': 6, 'text': '42', 'id': null}
+    ]);
+    assert.deepEqual(voiceElementsSections(null), []);
+});
+
+
+// The test text in sections with IDs - the sentence indexes 0, 1 (a section), 2, 3 (a section), and 4
+const sectionIdParagraphs = [
+    {'text': 'Intro one.', 'section': false},
+    {'text': 'First Section', 'section': true, 'id': 'first'},
+    {'text': 'Body one.', 'section': false},
+    {'text': 'Second Section', 'section': true, 'id': 'second'},
+    {'text': 'Body two.', 'section': false}
+];
+
+
+// Helper to record a test voice playback's timers - each {callback, delay, cleared} - rather than run them
+function testVoiceTimers(voice) {
+    const timers = [];
+    voice.window.setTimeout = (callback, delay) => {
+        const timer = {callback, 'delay': Math.round(delay), 'cleared': false};
+        timers.push(timer);
+        return timer;
+    };
+    voice.window.clearTimeout = (timer) => {
+        if (timer !== null) {
+            timer.cleared = true;
+        }
+    };
+    return timers;
+}
+
+
+test('MarkdownUpVoice, speak from a section', async () => {
+    const {voice, changes, picovox} = testVoice();
+    const timers = testVoiceTimers(voice);
+    assert.equal(voice.sectionId(), null);
+
+    // Speak from the second section
+    voice.speak(sectionIdParagraphs, true, null, 'second');
+    assert.equal(voice.playback.position, 3);
+    assert.deepEqual(voice.playback.sentences.map(({sectionId}) => sectionId), [null, 'first', 'first', 'second', 'second']);
+    assert.equal(voice.sectionId(), 'second');
+    assert.deepEqual(changes, [{'key': null, 'playing': true}]);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.map(([text]) => text), ['Second Section', 'Body two.']);
+    assert.deepEqual(timers, []);
+    assert.equal(changes.length, 2);
+
+    // Skip back to the first section - the section changes at once, and again when the second section's audio starts
+    const {audioContext} = voice;
+    audioContext.currentTime = 0.5;
+    assert.deepEqual(voice.skipBack(), {'start': false, 'sectionId': 'first'});
+    assert.equal(voice.playback.run.position, 1);
+    assert.equal(voice.sectionId(), 'first');
+    assert.equal(changes.length, 3);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.slice(2).map(([text]) => text), ['First Section', 'Body one.', 'Second Section', 'Body two.']);
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[2050, false]]);
+
+    // Pause - the section doesn't change while the playback is paused
+    voice.pause();
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[2050, true]]);
+    assert.equal(voice.sectionId(), 'first');
+    assert.equal(changes.length, 4);
+
+    // Play - the section changes when the second section's audio starts
+    audioContext.currentTime = 1.5;
+    voice.play();
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[2050, true], [1050, false]]);
+    assert.equal(changes.length, 5);
+    timers[1].callback();
+    assert.equal(voice.sectionId(), 'second');
+    assert.deepEqual(voice.playback.run.sections, []);
+    assert.equal(changes.length, 6);
+
+    // Rewind - before the first section; the stopped run's timers are cleared
+    timers.length = 0;
+    assert.deepEqual(voice.rewind(), {'start': true, 'sectionId': null});
+    assert.equal(voice.sectionId(), null);
+    assert.equal(changes.length, 7);
+    await flushTasks();
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false], [3050, false]]);
+    voice.rewind();
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, true], [3050, true]]);
+    assert.equal(changes.length, 7);
+    await flushTasks();
+
+    // Skip forward while paused - the section changes at once
+    voice.pause();
+    assert.equal(changes.length, 8);
+    assert.deepEqual(voice.skipForward(), {'start': false, 'sectionId': 'first'});
+    assert.equal(voice.playback.position, 1);
+    assert.equal(voice.sectionId(), 'first');
+    assert.equal(changes.length, 9);
+
+    // Skip back while paused - back to before the first section
+    assert.deepEqual(voice.skipBack(), {'start': true, 'sectionId': null});
+    assert.equal(voice.playback.position, 0);
+    assert.equal(voice.sectionId(), null);
+    assert.equal(changes.length, 10);
+
+    // Rewind while paused - no change
+    voice.rewind();
+    assert.equal(changes.length, 10);
+
+    // Close
+    voice.close();
+    assert.equal(voice.sectionId(), null);
+    assert.equal(changes.length, 11);
+});
+
+
+test('MarkdownUpVoice, sections scheduled while paused', async () => {
+    const {voice, changes} = testVoice();
+    const timers = testVoiceTimers(voice);
+
+    // Pause before the sections' audio is scheduled - their section changes wait for the playback to play
+    voice.speak(sectionIdParagraphs, true, null);
+    voice.pause();
+    await flushTasks();
+    assert.deepEqual(timers, []);
+    assert.deepEqual(voice.playback.run.sections.map(({time, sectionId}) => [time, sectionId]), [[1.05, 'first'], [3.05, 'second']]);
+    assert.equal(voice.sectionId(), null);
+
+    // Play
+    voice.play();
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false], [3050, false]]);
+    timers[0].callback();
+    assert.equal(voice.sectionId(), 'first');
+    timers[1].callback();
+    assert.equal(voice.sectionId(), 'second');
+
+    // The playback ends - it's back at the start, before the first section
+    const changeCount = changes.length;
+    for (const currentTime of [10, 20]) {
+        endSources(voice.audioContext, currentTime);
+        await flushTasks();
+    }
+    assert.deepEqual(voice.state(), {'key': null, 'playing': false});
+    assert.equal(voice.sectionId(), null);
+    assert.equal(changes.length, changeCount + 1);
+    voice.close();
+});
+
+
+test('MarkdownUpVoice, section change before its audio starts', async () => {
+    // A section whose audio has already started (the timer is late) changes at once
+    const {voice} = testVoice();
+    const timers = testVoiceTimers(voice);
+    voice.speak(sectionIdParagraphs, true, null);
+    voice.pause();
+    await flushTasks();
+    voice.audioContext.currentTime = 2;
+    voice.play();
+    assert.deepEqual(timers.map(({delay}) => delay), [0, 1050]);
+    voice.close();
+    assert.deepEqual(timers.map(({cleared}) => cleared), [true, true]);
+});
+
+
+test('MarkdownUpVoice, moved', async () => {
+    const {voice} = testVoice();
+
+    // No playback
+    assert.equal(voice.rewind(), null);
+    assert.equal(voice.skipBack(), null);
+    assert.equal(voice.skipForward(), null);
+
+    // No text yet
+    voice.speak([], false, null);
+    assert.equal(voice.skipBack(), null);
+    assert.equal(voice.skipForward(), null);
+    assert.deepEqual(voice.rewind(), {'start': true, 'sectionId': null});
+
+    // Skip forward, skip back, and rewind return where the playback moved to
+    voice.speak(sectionIdParagraphs, true, null);
+    assert.deepEqual(voice.skipForward(), {'start': false, 'sectionId': 'first'});
+    assert.deepEqual(voice.skipForward(), {'start': false, 'sectionId': 'second'});
+    assert.equal(voice.skipForward(), null);
+    assert.deepEqual(voice.skipBack(), {'start': false, 'sectionId': 'first'});
+    assert.deepEqual(voice.skipBack(), {'start': true, 'sectionId': null});
+    assert.deepEqual(voice.skipBack(), {'start': true, 'sectionId': null});
+    voice.skipForward();
+    assert.deepEqual(voice.rewind(), {'start': true, 'sectionId': null});
+
+    // Past the end of the text - back to the start of the last section
+    voice.pause();
+    voice.runStop();
+    voice.playback.position = 5;
+    assert.deepEqual(voice.skipBack(), {'start': false, 'sectionId': 'second'});
+
+    // Skip by paragraph (the text has one section) - a paragraph isn't the start of a section
+    voice.speak([
+        {'text': 'The Title', 'section': true, 'id': 'the-title'},
+        {'text': 'One.', 'section': false},
+        {'text': 'Two.', 'section': false}
+    ], true, null);
+    assert.deepEqual(voice.skipForward(), {'start': false, 'sectionId': null});
+    assert.equal(voice.sectionId(), 'the-title');
+    assert.deepEqual(voice.skipForward(), {'start': false, 'sectionId': null});
+    assert.deepEqual(voice.skipBack(), {'start': false, 'sectionId': null});
+    assert.deepEqual(voice.skipBack(), {'start': true, 'sectionId': 'the-title'});
+    voice.close();
+    await flushTasks();
+});
+
+
+test('MarkdownUpVoice, speak from an unknown section', async () => {
+    const {voice, picovox} = testVoice();
+    voice.speak(sectionIdParagraphs, true, null, 'unknown');
+    assert.equal(voice.playback.position, 0);
+    assert.equal(voice.sectionId(), null);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.map(([text]) => text), ['Intro one.', 'First Section', 'Body one.', 'Second Section']);
+    assert.equal(voice.sectionId(), 'second');
+    voice.close();
+});
+
+
+test('MarkdownUpVoice, speak from a section, no text', () => {
+    const {voice} = testVoice();
+    voice.speak([], true, null, 'first');
+    assert.equal(voice.playback.position, 0);
+    assert.equal(voice.sectionId(), null);
+    voice.close();
 });
