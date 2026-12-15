@@ -1,5 +1,9 @@
 # Changelog
 
+## 5.4.2 (2026-12-15)
+
+- [5f79918](https://github.com/craigahobbs/markdown-up/commit/5f79918) - lint with simple-lint - the makefile stub no longer downloads eslint.config.js, and the eslint dev dependencies are replaced with simple-esm-lint
+
 ## 5.4.1 (2026-12-11)
 
 - [3b88337](https://github.com/craigahobbs/markdown-up/commit/3b88337) - contents drawer - pin it beside the page from 640px wide \(was 900px\); over the page, it no longer dims the page; center the voice playback bar in the window unless the pinned drawer would cover it; content wider than the page beside the pinned drawer no longer scrolls within the page \(it scrolled the page down on load\)
