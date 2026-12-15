@@ -168,7 +168,7 @@ function deleteElementCallbacks(elements) {
 // Drains the event loop (macrotasks + microtasks) so async click handlers have time to complete
 async function flushPromises() {
     for (let ix = 0; ix < 10; ix++) {
-        // eslint-disable-next-line no-promise-executor-return
+        // simple-lint-disable-next-line no-promise-executor-return
         await new Promise(resolve => setTimeout(resolve, 0));
         await Promise.resolve();
     }
@@ -1636,14 +1636,14 @@ Code
                                     'height': '20',
                                     'viewBox': '0 0 24 24',
                                     'style': 'align-self: flex-start; flex-shrink: 0; cursor: pointer; user-select: none;',
-                                    // eslint-disable-next-line max-len
+                                    // simple-lint-disable-next-line max-len
                                     'onclick': "window.navigator.clipboard.writeText(document.getElementById('__markdown_copy_1').innerText);"
                                 },
                                 'elem': {
                                     'svg': 'path',
                                     'attr': {
                                         'fill': 'var(--barescript-color-border)',
-                                        // eslint-disable-next-line max-len
+                                        // simple-lint-disable-next-line max-len
                                         'd': 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z'
                                     }
                                 }
@@ -1981,14 +1981,14 @@ markdownPrint('Hello', '~~~', 'Code', '~~~')
                                             'height': '20',
                                             'viewBox': '0 0 24 24',
                                             'style': 'align-self: flex-start; flex-shrink: 0; cursor: pointer; user-select: none;',
-                                            // eslint-disable-next-line max-len
+                                            // simple-lint-disable-next-line max-len
                                             'onclick': "window.navigator.clipboard.writeText(document.getElementById('__markdown_copy_1').innerText);"
                                         },
                                         'elem': {
                                             'svg': 'path',
                                             'attr': {
                                                 'fill': 'var(--barescript-color-border)',
-                                                // eslint-disable-next-line max-len
+                                                // simple-lint-disable-next-line max-len
                                                 'd': 'M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z'
                                             }
                                         }

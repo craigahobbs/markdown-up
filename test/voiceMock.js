@@ -103,7 +103,7 @@ export function mockPicovox(blocks = 1) {
 // Drain the event loop (macrotasks and microtasks) so the voice playback's synthesis has time to run
 export async function flushTasks() {
     for (let ix = 0; ix < 20; ix++) {
-        // eslint-disable-next-line no-promise-executor-return
+        // simple-lint-disable-next-line no-promise-executor-return
         await new Promise((resolve) => setTimeout(resolve, 0));
         await Promise.resolve();
     }

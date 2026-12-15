@@ -116,7 +116,7 @@ test('script library, documentSetKeyDown async', async () => {
 
     // Test keydown handler function
     const keyEvents = [];
-    // eslint-disable-next-line require-await
+    // simple-lint-disable-next-line require-await
     const keyHandler = async ([event], options) => {
         assert.notEqual(options, null);
         keyEvents.push(event);
@@ -338,7 +338,7 @@ test('script library, elementModelRender callback async', async () => {
 
     // Event handler function
     let clickCount = 0;
-    // eslint-disable-next-line require-await
+    // simple-lint-disable-next-line require-await
     const eventHandler = async (args, options) => {
         assert.notEqual(options, null);
         clickCount += 1;
@@ -1145,7 +1145,7 @@ test('script library, windowSetResize async', async () => {
     assert.equal(runtime.options.statementCount, undefined);
 
     let onsizeCount = 0;
-    // eslint-disable-next-line require-await
+    // simple-lint-disable-next-line require-await
     const onsize = async () => ++onsizeCount;
     markdownScriptFunctions.windowSetResize([onsize], runtime.options);
 
@@ -1229,7 +1229,7 @@ test('script library, windowSetTimeout async', async () => {
     assert.equal(runtime.options.statementCount, undefined);
 
     let ontimeCount = 0;
-    // eslint-disable-next-line require-await
+    // simple-lint-disable-next-line require-await
     const ontime = async () => ++ontimeCount;
     markdownScriptFunctions.windowSetTimeout([ontime, 1000], runtime.options);
 
