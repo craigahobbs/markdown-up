@@ -3310,6 +3310,9 @@ test('MarkdownUp, contents', async () => {
 
 test('MarkdownUp, contents close', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
+
+    // A narrow window - the drawer opens over the page
+    window.matchMedia = () => ({'matches': false});
     window.location.hash = '#';
     window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
     const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
