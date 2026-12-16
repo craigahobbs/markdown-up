@@ -3041,13 +3041,18 @@ Goodbye.
         {'page': `${page}#var.vPage=2`, 'index': 1, 'words': 'Hellothere', 'sectionId': 'var.vPage=2&the-title'},
         {page, 'index': 3, 'words': 'SectionTwo', 'sectionId': 'section-two'}
     ]);
-    app.voice.close();
 
-    // A script's voice playback has no place
+    // Closing the voice playback bar forgets the page's place - the other pages' places are kept
+    voiceButtons(window.document.getElementById('markdownUpVoiceDefault')).Close.click();
+    assert.equal(app.voice.state(), null);
+    assert.deepEqual(places(), [{page, 'index': 3, 'words': 'SectionTwo', 'sectionId': 'section-two'}]);
+
+    // A script's voice playback has no place - closing it keeps the pages' places
     app.createScriptOptions().voice.speak(markdownText, true, null);
     app.voice.sentenceForward();
-    assert.equal(places().length, 2);
-    app.voice.close();
+    assert.equal(places().length, 1);
+    app.voiceClose();
+    assert.equal(places().length, 1);
     await flushTasks();
 });
 

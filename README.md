@@ -146,8 +146,9 @@ the bottom of the window, the page scrolls it up. If you scroll away from the hi
 the page stays where you scrolled.
 
 MarkdownUp remembers where you were reading the last 50 pages you read aloud (in the browser's local
-storage). Clicking "Read aloud" again resumes there; rewind to read from the start. A page you've
-edited resumes at the same sentence, if it's still there - otherwise, at the start of its section.
+storage). Clicking "Read aloud" again resumes there; rewind, or close the playback bar, to read from
+the start. A page you've edited resumes at the same sentence, if it's still there - otherwise, at the
+start of its section.
 
 For a site that's best read aloud (for example, a book), set the application's "readAloud" option -
 each page shows the voice playback bar, paused at the page's saved place (or at its start), and the
