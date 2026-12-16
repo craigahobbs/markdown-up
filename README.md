@@ -132,9 +132,16 @@ voice, and speaking rate controls. Rewind and skip also scroll the page to where
 to - the top of the page or the section's header. Code blocks, images, and controls are not read.
 PicoVox speaks English text, and it is loaded when it is first used.
 
+The page read aloud plays as the browser's media, so it plays on while the page is in the background
+or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
+media keys, a headset's buttons - are the playback's: play and pause, the previous and next track
+(skip back and forward by section), and the position (an estimate of the playback's time). They show
+the section being read and the page's title.
+
 MarkdownUp applications read their own Markdown text aloud with the `voiceSpeak`, `voiceSetText`,
 `voiceState`, and `voiceClose` functions. An application positions the voice playback bar by
-rendering an element with the ID "markdownUpVoice" - the bar is rendered in that element.
+rendering an element with the ID "markdownUpVoice" - the bar is rendered in that element. An
+application's voice playback is the browser's media too - the media controls show the page's title.
 
 Applications also say lines of text aloud with the `voiceSay` function - each in a voice and a
 speaking style, over any other lines, with no voice playback bar (for example, a film's dialogue).
