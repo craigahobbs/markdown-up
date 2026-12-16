@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.4.4 (2026-12-16)
+
+- [07b7fe6](https://github.com/craigahobbs/markdown-up/commit/07b7fe6) - A page shown with the read aloud playback bar paused at its saved place scrolls to the highlighted sentence there, as play does \(rather than to the URL's header ID\)
+
+- [d3ba4c0](https://github.com/craigahobbs/markdown-up/commit/d3ba4c0) - The contents drawer's and the read aloud playback bar's states are remembered for the page's directory \(the last 50, in local storage\), and the contents option opens the drawer by default in wide windows
+
+- [dad4617](https://github.com/craigahobbs/markdown-up/commit/dad4617) - The voice option - the default voice playback voice \(a PicoVox voice key, e.g., "robert"\); the voice the user chooses overrides it
+
+- [fc9eebb](https://github.com/craigahobbs/markdown-up/commit/fc9eebb) - The readAloud option - each page shows the voice playback bar, paused at the page's saved place \(for a book that's best read aloud\); play brings the highlighted sentence into the window, and the page makes room for the bar at its bottom
+
+- [bbd12de](https://github.com/craigahobbs/markdown-up/commit/bbd12de) - Read aloud resumes where you left off - the places of the last 50 pages read aloud are saved in local storage, and an edited page \(or another page at the same URL\) resumes at the same sentence, or else at its section's start, or else at the start
+
+- [376dc38](https://github.com/craigahobbs/markdown-up/commit/376dc38) - Previous and next sentence buttons in the voice playback bar, beside play, as picoshelf's are - previous goes back to the sentence's start or, near its start, to the previous sentence, and the page follows the highlighted sentence; in a narrow window, the bar has no rewind button
+
+- [f1f05a0](https://github.com/craigahobbs/markdown-up/commit/f1f05a0) - Read-along highlighting - the sentence being read aloud is highlighted \(the CSS Custom Highlight API\), and the page follows it: as the playback plays on into a sentence near the window's bottom or above its top, the page scrolls smoothly to it, unless it's scrolled away from the highlighted sentence
+
 ## 5.4.3 (2026-12-15)
 
 - [fac762a](https://github.com/craigahobbs/markdown-up/commit/fac762a) - Read aloud is the browser's media - the operating system's media controls \(the lock screen's, the keyboard's media keys, a headset's buttons\) are the voice playback's: play, pause, stop, the previous and next track \(skip back and forward by section\), and seek, with the section being read and the page's title, and the playback's estimated position and duration; it plays on in the background and with the screen locked - a media element plays with the playback's audio context \(silence that loops; on an iPhone, the audio context's own output\), and an output that the browser broke during a long pause is created again at the next play
