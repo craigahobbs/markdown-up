@@ -728,6 +728,7 @@ test('MarkdownUpVoice, close while synthesizing', async () => {
     const {voice, errors, picovox} = testVoice(3);
     voice.speak([{'text': 'One. Two.', 'section': false}], true, null);
     await voice.load();
+    await voice.mediaPlaying;
 
     // Close after the first sentence's first block is scheduled
     assert.equal(voice.audioContext.sources.length, 1);
@@ -986,23 +987,31 @@ test('MarkdownUpVoice, audio output broken, iPhone', async () => {
     voice.window.navigator = {'userAgent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'};
     voice.speak([{'text': 'One.', 'section': false}], true, null);
     await flushTasks();
-    const {audioContext, mediaElement} = voice;
+    let {audioContext, mediaElement} = voice;
 
-    // The stream that the media element plays is live - the audio output plays on
-    voice.pause();
-    voice.play();
+    // The stream that the media element plays is live and playing - the audio output plays on
+    voice.speak([{'text': 'Two.', 'section': false}], true, null);
     assert.equal(voice.audioContext, audioContext);
-    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play']);
+    assert.deepEqual(mediaElement.calls, ['play', 'play']);
 
     // The browser ends the stream - the audio output is created again
-    voice.pause();
     mediaElement.srcObject.getAudioTracks()[0].readyState = 'ended';
-    voice.play();
+    voice.speak([{'text': 'Three.', 'section': false}], true, null);
     assert.notEqual(voice.audioContext, audioContext);
     assert.notEqual(voice.mediaElement, mediaElement);
     assert.equal(voice.mediaElement.srcObject, voice.audioOutput.stream);
-    assert.deepEqual(audioContext.calls, ['resume', 'suspend', 'resume', 'suspend', 'close']);
-    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play', 'pause', 'pause']);
+    assert.deepEqual(audioContext.calls, ['resume', 'resume', 'close']);
+    assert.deepEqual(mediaElement.calls, ['play', 'play', 'pause']);
+    await flushTasks();
+
+    // A paused output is always created again - the playback continues from the start of its sentence
+    ({audioContext, mediaElement} = voice);
+    voice.pause();
+    voice.play();
+    assert.notEqual(voice.audioContext, audioContext);
+    assert.notEqual(voice.mediaElement, mediaElement);
+    assert.deepEqual(audioContext.calls, ['resume', 'suspend', 'close']);
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'pause']);
     assert.deepEqual(objectURLs.revoked, []);
     voice.close();
     await flushTasks();

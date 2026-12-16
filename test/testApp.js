@@ -3272,7 +3272,10 @@ Goodbye. So long.
     const scrolls = voiceScrolls(window);
 
     // The media controls are the voice playback's - there's no playback
-    assert.deepEqual(Object.keys(mediaSession.handlers), ['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekto']);
+    assert.deepEqual(
+        Object.keys(mediaSession.handlers),
+        ['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward', 'seekto']
+    );
     assert.equal(mediaSession.metadata, null);
     assert.equal(mediaSession.playbackState, 'none');
     assert.deepEqual(mediaSession.positions, []);
@@ -3339,6 +3342,13 @@ Goodbye. So long.
     assert.deepEqual(scrolls, ['section-two', 'section-two', [0, 0]]);
     assert.equal(mediaSession.positions[mediaSession.positions.length - 1].position, 0);
 
+    // Seek forward and backward are the next and previous sentence
+    mediaSession.handlers.seekforward();
+    assert.equal(app.voice.playback.run.position, 1);
+    mediaSession.handlers.seekbackward();
+    assert.equal(app.voice.playback.run.position, 0);
+    assert.equal(mediaSession.positions[mediaSession.positions.length - 1].position, 0);
+
     // Stop closes the playback
     mediaSession.handlers.stop();
     assert.equal(app.voice.state(), null);
@@ -3383,7 +3393,7 @@ test('MarkdownUp, media session unsupported action', async () => {
     await app.render();
 
     // The media controls have the actions that the browser has
-    assert.deepEqual(Object.keys(mediaSession.handlers), ['play', 'pause', 'previoustrack', 'nexttrack']);
+    assert.deepEqual(Object.keys(mediaSession.handlers), ['play', 'pause', 'previoustrack', 'nexttrack', 'seekbackward', 'seekforward']);
     menuItem(window, 'Read aloud').click();
     assert.equal(mediaSession.playbackState, 'playing');
     mediaSession.handlers.pause();
