@@ -117,6 +117,15 @@ read. In wide windows, the drawer stays open beside the page; in narrow windows,
 page and closes when you pick a section. The menu shows "Contents" when the page has at least two
 sections.
 
+Whether the drawer is open is remembered for the page's directory (a site's pages, or a local
+folder's), so it's the same as you move between its pages and when you come back. For a site whose
+pages are best read with their sections at hand (for example, a book), set the application's
+"contents" option - the drawer is open by default in wide windows, until you close it.
+
+~~~ javascript
+const app = new MarkdownUp(window, {'contents': true});
+~~~
+
 For MarkdownUp applications, `windowWidth` is the width of the page beside the open drawer, and an
 application's window resize handler (`windowSetResize`) is called when the drawer opens or closes
 beside the page.
@@ -143,7 +152,9 @@ edited resumes at the same sentence, if it's still there - otherwise, at the sta
 For a site that's best read aloud (for example, a book), set the application's "readAloud" option -
 each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
 to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
-it; it's shown again on the next page. The "voice" option sets the default voice (a
+it. Like the contents drawer, the bar is remembered for the page's directory - once you've read a
+page aloud, its directory's pages show the bar, paused, until you close it (with or without the
+option). The "voice" option sets the default voice (a
 [PicoVox voice](https://github.com/craigahobbs/picovox#readme) key) - the voice you choose on the
 playback bar overrides it.
 

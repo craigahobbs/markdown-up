@@ -137,6 +137,12 @@ drawer marks the section you've scrolled to and, while the page is read aloud, t
 read. In wide windows, the drawer stays open beside the page; in narrow windows, it opens over the
 page and closes when you pick a section. The menu shows &quot;Contents&quot; when the page has at least two
 sections.</p>
+<p>Whether the drawer is open is remembered for the page's directory (a site's pages, or a local
+folder's), so it's the same as you move between its pages and when you come back. For a site whose
+pages are best read with their sections at hand (for example, a book), set the application's
+&quot;contents&quot; option - the drawer is open by default in wide windows, until you close it.</p>
+<pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'contents': true});
+</code></pre>
 <p>For MarkdownUp applications, <code>windowWidth</code> is the width of the page beside the open drawer, and an
 application's window resize handler (<code>windowSetResize</code>) is called when the drawer opens or closes
 beside the page.</p>
@@ -157,7 +163,9 @@ edited resumes at the same sentence, if it's still there - otherwise, at the sta
 <p>For a site that's best read aloud (for example, a book), set the application's &quot;readAloud&quot; option -
 each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
 to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
-it; it's shown again on the next page. The &quot;voice&quot; option sets the default voice (a
+it. Like the contents drawer, the bar is remembered for the page's directory - once you've read a
+page aloud, its directory's pages show the bar, paused, until you close it (with or without the
+option). The &quot;voice&quot; option sets the default voice (a
 <a href="https://github.com/craigahobbs/picovox#readme">PicoVox voice</a> key) - the voice you choose on the
 playback bar overrides it.</p>
 <pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'readAloud': true, 'voice': 'robert'});
