@@ -2,7 +2,7 @@
 // https://github.com/craigahobbs/markdown-up/blob/main/LICENSE
 
 import {MarkdownUpVoice, voiceElementsParagraphs, voiceElementsSections, voiceRates} from '../lib/voice.js';
-import {MockAudioContext, flushTasks, mockPicovox} from './voiceMock.js';
+import {MockAudio, MockAudioContext, flushTasks, mockPicovox, mockVoiceWindow} from './voiceMock.js';
 import {markdownElements, markdownParse} from 'bare-script/lib/include.js';
 import {strict as assert} from 'node:assert';
 import test from 'node:test';
@@ -13,7 +13,9 @@ function testVoice(blocks = 1) {
     const errors = [];
     const listeners = {};
     const window = {
-        'AudioContext': MockAudioContext,
+        'Blob': Blob,
+        'URL': {},
+        'navigator': {},
         'addEventListener': (type, listener) => {
             listeners[type] = listener;
         },
@@ -25,13 +27,14 @@ function testVoice(blocks = 1) {
         'setTimeout': (callback) => setTimeout(callback, 0),
         clearTimeout
     };
+    const objectURLs = mockVoiceWindow(window);
     const changes = [];
     const voice = new MarkdownUpVoice(window, () => {
         changes.push(voice.state());
     });
     const picovox = mockPicovox(blocks);
     voice.loadFn = () => Promise.resolve(picovox);
-    return {voice, changes, errors, listeners, picovox};
+    return {voice, changes, errors, listeners, picovox, objectURLs};
 }
 
 
@@ -690,7 +693,8 @@ test('MarkdownUpVoice, close while the audio ends', async () => {
 
 
 test('MarkdownUpVoice, PicoVox', async () => {
-    const window = {'AudioContext': MockAudioContext, 'console': {}};
+    const window = {'Blob': Blob, 'URL': {}, 'navigator': {}, 'console': {}};
+    mockVoiceWindow(window);
     const voice = new MarkdownUpVoice(window, () => null);
     voice.speak([{'text': 'Hi.', 'section': false}], true, null);
 
@@ -734,6 +738,354 @@ test('MarkdownUpVoice, audio session', async () => {
     voice3.window.navigator = {};
     voice3.prepare();
     assert.deepEqual(voice3.lineAudioContext.options, {'sampleRate': 24000});
+    await flushTasks();
+});
+
+
+//
+// MarkdownUpVoice audio output
+//
+
+
+test('MarkdownUpVoice, media element', async () => {
+    const {voice, objectURLs, errors} = testVoice();
+    assert.equal(voice.mediaElement, null);
+
+    // A media element plays with the audio context - it loops silence, and the playback plays in the audio context
+    voice.speak([{'text': 'One. Two.', 'section': false}], true, null);
+    const {audioContext, mediaElement} = voice;
+    assert(mediaElement instanceof MockAudio);
+    assert.equal(mediaElement.loop, true);
+    assert.equal(mediaElement.src, 'blob:voice-0');
+    assert.equal(mediaElement.srcObject, null);
+    assert.deepEqual(mediaElement.calls, ['play']);
+    assert.equal(objectURLs.urls.length, 1);
+    const [[, silence]] = objectURLs.urls;
+    assert.equal(silence.type, 'audio/wav');
+    assert.equal(silence.size, 44 + 2 * 6 * 8000);
+    const silenceBytes = new Uint8Array(await silence.arrayBuffer());
+    assert.equal(String.fromCharCode(...silenceBytes.subarray(0, 4)), 'RIFF');
+    assert(silenceBytes.subarray(44).every((byte) => byte === 0));
+    await flushTasks();
+    assert.deepEqual(audioContext.sources.map((source) => source.output), [audioContext.destination, audioContext.destination]);
+
+    // Pause and play - the media element does too
+    voice.pause();
+    assert.deepEqual(mediaElement.calls, ['play', 'pause']);
+    voice.play();
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play']);
+
+    // The audio ends - the media element is paused
+    endSources(audioContext, 2.5);
+    await flushTasks();
+    assert.deepEqual(voice.state(), {'key': null, 'playing': false});
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play', 'pause']);
+
+    // Speak again - the media element plays again
+    voice.speak([{'text': 'Three.', 'section': false}], true, null);
+    assert.equal(voice.audioContext, audioContext);
+    assert.equal(voice.mediaElement, mediaElement);
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play', 'pause', 'play']);
+
+    // Close - the media element is paused
+    voice.close();
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play', 'pause', 'play', 'pause']);
+    assert.equal(objectURLs.urls.length, 1);
+    assert.deepEqual(objectURLs.revoked, []);
+    await flushTasks();
+    assert.deepEqual(errors, []);
+});
+
+
+test('MarkdownUpVoice, media element not allowed', async () => {
+    const {voice, errors} = testVoice();
+
+    // A browser that doesn't let the media element play still plays the audio context
+    MockAudio.allowed = false;
+    try {
+        voice.speak([{'text': 'One.', 'section': false}], true, null);
+        await flushTasks();
+    } finally {
+        MockAudio.allowed = true;
+    }
+    assert.deepEqual(voice.mediaElement.calls, ['play']);
+    assert.deepEqual(voice.state(), {'key': null, 'playing': true});
+    assert.equal(voice.audioContext.sources.length, 1);
+    voice.close();
+    assert.deepEqual(errors, []);
+});
+
+
+test('MarkdownUpVoice, media element, iPhone', async () => {
+    // An iPhone plays the audio context's output through the media element
+    const iPhone = {'userAgent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'};
+    const iPad = {'userAgent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'platform': 'MacIntel', 'maxTouchPoints': 5};
+    for (const navigator of [iPhone, iPad]) {
+        const {voice, objectURLs} = testVoice();
+        voice.window.navigator = navigator;
+        voice.speak([{'text': 'One.', 'section': false}], true, null);
+        const {audioContext, audioOutput, mediaElement} = voice;
+        assert.equal(audioOutput, audioContext.streamDestination);
+        assert.equal(mediaElement.srcObject, audioOutput.stream);
+        assert.equal(mediaElement.loop, false);
+        assert.equal(mediaElement.src, '');
+        assert.deepEqual(mediaElement.calls, ['play']);
+        assert.deepEqual(objectURLs.urls, []);
+        await flushTasks();
+        assert.deepEqual(audioContext.sources.map((source) => source.output), [audioOutput]);
+        voice.close();
+    }
+
+    // A Mac doesn't
+    const {voice, objectURLs} = testVoice();
+    voice.window.navigator = {'userAgent': iPad.userAgent, 'platform': 'MacIntel', 'maxTouchPoints': 0};
+    voice.speak([{'text': 'One.', 'section': false}], true, null);
+    assert.equal(voice.audioOutput, voice.audioContext.destination);
+    assert.equal(voice.mediaElement.srcObject, null);
+    assert.equal(objectURLs.urls.length, 1);
+    voice.close();
+    await flushTasks();
+});
+
+
+test('MarkdownUpVoice, audio output broken', async () => {
+    const {voice, picovox, objectURLs, errors} = testVoice();
+    voice.speak([{'text': 'One. Two. Three.', 'section': false}], true, null);
+    await flushTasks();
+    const audioContext1 = voice.audioContext;
+    const mediaElement1 = voice.mediaElement;
+    assert.deepEqual(picovox.calls.map(([text]) => text), ['One.', 'Two.', 'Three.']);
+
+    // The browser closes the audio context while the playback is paused (the second sentence is playing)
+    audioContext1.currentTime = 1.5;
+    voice.pause();
+    audioContext1.state = 'closed';
+
+    // Play - the audio output is created again, and the playback continues from the sentence that was playing
+    voice.play();
+    const audioContext2 = voice.audioContext;
+    const mediaElement2 = voice.mediaElement;
+    assert.notEqual(audioContext2, audioContext1);
+    assert.notEqual(mediaElement2, mediaElement1);
+    assert.equal(audioContext1.onstatechange, null);
+    assert.deepEqual(audioContext1.calls, ['resume', 'suspend', 'close']);
+    assert.deepEqual(audioContext1.sources.map((source) => source.stopped), [true, true, true]);
+    assert.deepEqual(mediaElement1.calls, ['play', 'pause', 'pause']);
+    assert.deepEqual(objectURLs.revoked, ['blob:voice-0']);
+    assert.equal(mediaElement2.src, 'blob:voice-1');
+    assert.deepEqual(mediaElement2.calls, ['play']);
+    assert.deepEqual(audioContext2.calls, ['resume']);
+    assert.deepEqual(voice.state(), {'key': null, 'playing': true});
+    assert.equal(voice.playback.run.position, 1);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.map(([text]) => text), ['One.', 'Two.', 'Three.', 'Two.', 'Three.']);
+    assert.deepEqual(audioContext2.sources.map((source) => source.output), [audioContext2.destination, audioContext2.destination]);
+
+    // The browser closes the audio context while the playback plays - it can't be suspended
+    audioContext2.state = 'closed';
+    voice.pause();
+    assert.deepEqual(audioContext2.calls, ['resume', 'suspend']);
+    await flushTasks();
+
+    // The browser interrupts the audio context
+    voice.play();
+    const audioContext3 = voice.audioContext;
+    assert.notEqual(audioContext3, audioContext2);
+    voice.pause();
+    audioContext3.state = 'interrupted';
+    voice.play();
+    const audioContext4 = voice.audioContext;
+    assert.notEqual(audioContext4, audioContext3);
+    assert.equal(audioContext3.state, 'closed');
+
+    // The browser ends the media element
+    const mediaElement4 = voice.mediaElement;
+    mediaElement4.ended = true;
+    voice.pause();
+    voice.play();
+    const audioContext5 = voice.audioContext;
+    assert.notEqual(audioContext5, audioContext4);
+    assert.notEqual(voice.mediaElement, mediaElement4);
+    assert.deepEqual(objectURLs.revoked, ['blob:voice-0', 'blob:voice-1', 'blob:voice-2', 'blob:voice-3']);
+
+    // The browser closes the audio context after the playback is closed - the next playback's is created again
+    voice.close();
+    audioContext5.state = 'closed';
+    voice.speak([{'text': 'Four.', 'section': false}], true, null);
+    assert.notEqual(voice.audioContext, audioContext5);
+    assert.deepEqual(voice.state(), {'key': null, 'playing': true});
+    await flushTasks();
+    assert.equal(picovox.calls[picovox.calls.length - 1][0], 'Four.');
+    voice.close();
+    await flushTasks();
+    assert.deepEqual(errors, []);
+});
+
+
+test('MarkdownUpVoice, audio output broken, iPhone', async () => {
+    const {voice, objectURLs} = testVoice();
+    voice.window.navigator = {'userAgent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15'};
+    voice.speak([{'text': 'One.', 'section': false}], true, null);
+    await flushTasks();
+    const {audioContext, mediaElement} = voice;
+
+    // The stream that the media element plays is live - the audio output plays on
+    voice.pause();
+    voice.play();
+    assert.equal(voice.audioContext, audioContext);
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play']);
+
+    // The browser ends the stream - the audio output is created again
+    voice.pause();
+    mediaElement.srcObject.getAudioTracks()[0].readyState = 'ended';
+    voice.play();
+    assert.notEqual(voice.audioContext, audioContext);
+    assert.notEqual(voice.mediaElement, mediaElement);
+    assert.equal(voice.mediaElement.srcObject, voice.audioOutput.stream);
+    assert.deepEqual(audioContext.calls, ['resume', 'suspend', 'resume', 'suspend', 'close']);
+    assert.deepEqual(mediaElement.calls, ['play', 'pause', 'play', 'pause', 'pause']);
+    assert.deepEqual(objectURLs.revoked, []);
+    voice.close();
+    await flushTasks();
+});
+
+
+test('MarkdownUpVoice, audio context interrupted', async () => {
+    const {voice} = testVoice();
+    voice.speak([{'text': 'One.', 'section': false}], true, null);
+    await flushTasks();
+    const {audioContext} = voice;
+    assert.deepEqual(audioContext.calls, ['resume']);
+
+    // The audio context's state changes to running - nothing to do
+    audioContext.onstatechange();
+    assert.deepEqual(audioContext.calls, ['resume']);
+
+    // The browser interrupts the audio context while the playback plays - it's resumed
+    audioContext.state = 'interrupted';
+    audioContext.onstatechange();
+    assert.deepEqual(audioContext.calls, ['resume', 'resume']);
+    assert.equal(audioContext.state, 'running');
+
+    // The browser closes the audio context - it can't be resumed
+    audioContext.state = 'closed';
+    audioContext.onstatechange();
+    assert.deepEqual(audioContext.calls, ['resume', 'resume']);
+    audioContext.state = 'running';
+
+    // The playback is paused - its audio context stays suspended
+    voice.pause();
+    audioContext.onstatechange();
+    assert.deepEqual(audioContext.calls, ['resume', 'resume', 'suspend']);
+
+    // The playback is closed
+    voice.close();
+    audioContext.onstatechange();
+    assert.deepEqual(audioContext.calls, ['resume', 'resume', 'suspend', 'suspend']);
+    await flushTasks();
+});
+
+
+//
+// MarkdownUpVoice time
+//
+
+
+test('MarkdownUpVoice, time', async () => {
+    const {voice} = testVoice();
+    const paragraphs = [
+        {'text': 'Intro one. Intro two.', 'section': false},
+        {'text': 'First Section', 'section': true, 'id': 'first'},
+        {'text': 'Body one. Body two.', 'section': false},
+        {'text': 'Second Section', 'section': true},
+        {'text': 'Body three.', 'section': false}
+    ];
+
+    // No playback
+    assert.equal(voice.time(), null);
+    assert.equal(voice.seek(1), null);
+
+    // The time is an estimate - the text's characters (76) at the default speaking rate
+    voice.speak(paragraphs, true, null);
+    assert.equal(voice.charsPerSecond(), 14);
+    assert.deepEqual(voice.time(), {'position': 0, 'duration': 76 / 14});
+
+    // The speaking rate is measured - three sentences (33 characters) of a second each are synthesized, and a
+    // fourth is being synthesized
+    await flushTasks();
+    const {audioContext} = voice;
+    assert.deepEqual(voice.playback.run.starts, [[0, 0.05], [1, 1.05], [2, 2.05], [3, 3.05]]);
+    assert.equal(voice.measuredChars, 33);
+    assert.equal(voice.measuredSeconds, 3);
+    const charsPerSecond = (33 + 14 * 60) / (3 + 60);
+    assert.equal(voice.charsPerSecond(), charsPerSecond);
+    assert.deepEqual(voice.time(), {'position': 0, 'duration': 76 / charsPerSecond});
+
+    // The position is the time into the sentence that's playing - at most the sentence's time
+    audioContext.currentTime = 0.55;
+    assert.deepEqual(voice.time(), {'position': 0.5, 'duration': 76 / charsPerSecond});
+    audioContext.currentTime = 1;
+    assert.deepEqual(voice.time(), {'position': 10 / charsPerSecond, 'duration': 76 / charsPerSecond});
+    audioContext.currentTime = 1.55;
+    assert.deepEqual(voice.time(), {'position': 10 / charsPerSecond + 0.5, 'duration': 76 / charsPerSecond});
+
+    // Seek - the playback moves to the sentence that's read at the time
+    assert.deepEqual(voice.seek(21 / charsPerSecond), {'start': false, 'sectionId': 'first'});
+    assert.equal(voice.playback.run.position, 2);
+    assert.deepEqual(voice.time(), {'position': 20 / charsPerSecond, 'duration': 76 / charsPerSecond});
+    assert.deepEqual(voice.seek(40 / charsPerSecond), {'start': false, 'sectionId': null});
+    assert.equal(voice.playback.run.position, 3);
+    assert.deepEqual(voice.seek(0), {'start': true, 'sectionId': null});
+    assert.equal(voice.playback.run.position, 0);
+
+    // Seek past the text's end - the playback moves to the last sentence
+    assert.deepEqual(voice.seek(1000), {'start': false, 'sectionId': null});
+    assert.equal(voice.playback.run.position, 6);
+    assert.deepEqual(voice.time(), {'position': 65 / charsPerSecond, 'duration': 76 / charsPerSecond});
+
+    // A paused playback that's moved has no audio
+    voice.pause();
+    voice.seek(21 / charsPerSecond);
+    assert.equal(voice.playback.run, null);
+    assert.deepEqual(voice.time(), {'position': 20 / charsPerSecond, 'duration': 76 / charsPerSecond});
+
+    // The time is at the speaking rate - the measured speech is at the normal speaking rate (the sentence that was
+    // being synthesized when the playback first moved is measured too)
+    voice.setRate(2);
+    assert.equal(voice.charsPerSecond(), 2 * charsPerSecond);
+    assert.deepEqual(voice.time(), {'position': 20 / (2 * charsPerSecond), 'duration': 76 / (2 * charsPerSecond)});
+    voice.play();
+    await flushTasks();
+    assert.equal(voice.measuredChars, 33 + 9 + 13 + 9 + 9);
+    assert.equal(voice.measuredSeconds, 3 + 1 + 2 * 3);
+    voice.close();
+    await flushTasks();
+});
+
+
+test('MarkdownUpVoice, time of growing text', async () => {
+    const {voice} = testVoice();
+
+    // No text yet - the text's end isn't known
+    voice.speak([], false, null);
+    assert.deepEqual(voice.time(), {'position': 0, 'duration': Infinity});
+    assert.deepEqual(voice.seek(5), {'start': true, 'sectionId': null});
+
+    // The text grows - its second sentence is playing
+    voice.setText([{'text': 'One. Two. Thr', 'section': false}], false);
+    await flushTasks();
+    voice.audioContext.currentTime = 1.15;
+    assert.deepEqual(voice.time(), {'position': 4 / voice.charsPerSecond() + (1.15 - 1.05), 'duration': Infinity});
+
+    // The text is final
+    voice.setText([{'text': 'One. Two. Three.', 'section': false}], true);
+    assert.deepEqual(voice.time(), {'position': 4 / voice.charsPerSecond() + (1.15 - 1.05), 'duration': 14 / voice.charsPerSecond()});
+    voice.close();
+
+    // Final text that's empty
+    voice.speak([], true, null);
+    assert.deepEqual(voice.time(), {'position': 0, 'duration': 0});
+    voice.close();
     await flushTasks();
 });
 

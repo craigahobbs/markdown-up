@@ -7,7 +7,7 @@ import '../lib/appImports.js';
 
 
 import {} from 'bare-script/lib/options.js';
-import {MockAudioContext, flushTasks, mockPicovox} from './voiceMock.js';
+import {MockMediaMetadata, MockMediaSession, flushTasks, mockPicovox, mockVoiceWindow} from './voiceMock.js';
 import {JSDOM} from 'jsdom/lib/api.js';
 import {MarkdownUp} from '../lib/app.js';
 import {strict as assert} from 'node:assert';
@@ -2576,7 +2576,7 @@ test('MarkdownUp.main, menu options', async () => {
 
 // Helper to create an application with a mock audio context and a mock PicoVox
 function testVoiceApp(window, options) {
-    window.AudioContext = MockAudioContext;
+    mockVoiceWindow(window);
     const app = new MarkdownUp(window, options);
     const picovox = mockPicovox();
     app.voice.loadFn = () => Promise.resolve(picovox);
@@ -2773,6 +2773,147 @@ Goodbye.
     voiceButtons(bar).Close.click();
     assert.equal(app.voice.state(), null);
     assert.equal(window.document.getElementById('markdownUpVoiceDefault'), null);
+    await flushTasks();
+});
+
+
+test('MarkdownUp, media session', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    const mediaSession = new MockMediaSession();
+    Object.defineProperty(window.navigator, 'mediaSession', {'value': mediaSession});
+    window.MediaMetadata = MockMediaMetadata;
+    const [app] = testVoiceApp(window, {'markdownText': `\
+# The Title
+
+Hello there.
+
+## Section Two
+
+Goodbye. So long.
+`});
+    await app.render();
+    const scrolls = voiceScrolls(window);
+
+    // The media controls are the voice playback's - there's no playback
+    assert.deepEqual(Object.keys(mediaSession.handlers), ['play', 'pause', 'stop', 'previoustrack', 'nexttrack', 'seekto']);
+    assert.equal(mediaSession.metadata, null);
+    assert.equal(mediaSession.playbackState, 'none');
+    assert.deepEqual(mediaSession.positions, []);
+
+    // Read the page aloud - the title is the page's (its first section's too)
+    menuItem(window, 'Read aloud').click();
+    assert.equal(window.document.title, 'The Title');
+    assert(mediaSession.metadata instanceof MockMediaMetadata);
+    assert.deepEqual({...mediaSession.metadata}, {'title': 'The Title'});
+    assert.equal(mediaSession.playbackState, 'playing');
+    assert.deepEqual(mediaSession.positions, [{'position': 0, 'duration': 48 / 14, 'playbackRate': 1}]);
+    await flushTasks();
+
+    // An unchanged title isn't set again
+    const {metadata} = mediaSession;
+    app.updateMediaSession();
+    assert.equal(mediaSession.metadata, metadata);
+
+    // Pause and play
+    mediaSession.handlers.pause();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    assert.equal(mediaSession.playbackState, 'paused');
+    mediaSession.handlers.play();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
+    assert.equal(mediaSession.playbackState, 'playing');
+    assert.equal(mediaSession.metadata, metadata);
+
+    // The next track is the next section - the title is the section's, with the page's, and the page scrolls to it
+    mediaSession.handlers.nexttrack();
+    assert.equal(app.voice.playback.run.position, 2);
+    assert.deepEqual({...mediaSession.metadata}, {'title': 'Section Two', 'artist': 'The Title'});
+    assert.deepEqual(scrolls, ['section-two']);
+    const charsPerSecond = app.voice.charsPerSecond();
+    assert.deepEqual(
+        mediaSession.positions[mediaSession.positions.length - 1],
+        {'position': 21 / charsPerSecond, 'duration': 48 / charsPerSecond, 'playbackRate': 1}
+    );
+
+    // Seek - within the section, the title is unchanged
+    const metadataSection = mediaSession.metadata;
+    mediaSession.handlers.seekto({'seekTime': 45 / charsPerSecond});
+    assert.equal(app.voice.playback.run.position, 4);
+    assert.equal(mediaSession.metadata, metadataSection);
+    assert.deepEqual(scrolls, ['section-two']);
+    assert.deepEqual(
+        mediaSession.positions[mediaSession.positions.length - 1],
+        {'position': 40 / charsPerSecond, 'duration': 48 / charsPerSecond, 'playbackRate': 1}
+    );
+
+    // A section that's no longer in the page has no title
+    const {pageElements} = app;
+    app.pageElements = null;
+    app.updateMediaSession();
+    assert.deepEqual({...mediaSession.metadata}, {'title': 'The Title'});
+    app.pageElements = pageElements;
+
+    // The previous track is the section's start, or the previous section
+    mediaSession.handlers.previoustrack();
+    assert.equal(app.voice.playback.run.position, 2);
+    assert.deepEqual({...mediaSession.metadata}, {'title': 'Section Two', 'artist': 'The Title'});
+    mediaSession.handlers.previoustrack();
+    assert.equal(app.voice.playback.run.position, 0);
+    assert.deepEqual({...mediaSession.metadata}, {'title': 'The Title'});
+    assert.deepEqual(scrolls, ['section-two', 'section-two', [0, 0]]);
+    assert.equal(mediaSession.positions[mediaSession.positions.length - 1].position, 0);
+
+    // Stop closes the playback
+    mediaSession.handlers.stop();
+    assert.equal(app.voice.state(), null);
+    assert.equal(mediaSession.metadata, null);
+    assert.equal(mediaSession.playbackState, 'none');
+    assert.equal(window.document.getElementById('markdownUpVoiceDefault'), null);
+
+    // The media controls do nothing without a playback
+    const positionCount = mediaSession.positions.length;
+    mediaSession.handlers.play();
+    mediaSession.handlers.nexttrack();
+    mediaSession.handlers.seekto({'seekTime': 1});
+    assert.equal(app.voice.state(), null);
+    assert.equal(mediaSession.positions.length, positionCount);
+
+    // A script's voice playback - the title is the page's, and its text's end isn't known until it's final
+    const scriptOptions = app.createScriptOptions();
+    scriptOptions.voice.speak('# Section Two\n\nHello. Goodbye.', false, 'key1');
+    assert.deepEqual({...mediaSession.metadata}, {'title': 'The Title'});
+    assert.equal(mediaSession.playbackState, 'playing');
+    assert.deepEqual(
+        mediaSession.positions[mediaSession.positions.length - 1],
+        {'position': 0, 'duration': Infinity, 'playbackRate': 1}
+    );
+    mediaSession.handlers.pause();
+    assert.deepEqual(scriptOptions.voice.state(), {'key': 'key1', 'playing': false});
+    assert.equal(mediaSession.playbackState, 'paused');
+    scriptOptions.voice.close();
+    assert.equal(mediaSession.playbackState, 'none');
+    await flushTasks();
+});
+
+
+test('MarkdownUp, media session unsupported action', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    const mediaSession = new MockMediaSession(['stop', 'seekto']);
+    Object.defineProperty(window.navigator, 'mediaSession', {'value': mediaSession});
+    window.MediaMetadata = MockMediaMetadata;
+    const [app] = testVoiceApp(window, {'markdownText': '# The Title\n\nHello there.'});
+    await app.render();
+
+    // The media controls have the actions that the browser has
+    assert.deepEqual(Object.keys(mediaSession.handlers), ['play', 'pause', 'previoustrack', 'nexttrack']);
+    menuItem(window, 'Read aloud').click();
+    assert.equal(mediaSession.playbackState, 'playing');
+    mediaSession.handlers.pause();
+    assert.equal(mediaSession.playbackState, 'paused');
+    app.voice.close();
     await flushTasks();
 });
 
