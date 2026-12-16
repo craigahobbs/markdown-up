@@ -143,10 +143,12 @@ edited resumes at the same sentence, if it's still there - otherwise, at the sta
 For a site that's best read aloud (for example, a book), set the application's "readAloud" option -
 each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
 to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
-it; it's shown again on the next page.
+it; it's shown again on the next page. The "voice" option sets the default voice (a
+[PicoVox voice](https://github.com/craigahobbs/picovox#readme) key) - the voice you choose on the
+playback bar overrides it.
 
 ~~~ javascript
-const app = new MarkdownUp(window, {'readAloud': true});
+const app = new MarkdownUp(window, {'readAloud': true, 'voice': 'robert'});
 ~~~
 
 The page read aloud plays as the browser's media, so it plays on while the page is in the background

@@ -144,6 +144,8 @@ enum MarkdownUpView
  * @property {?boolean} [readAloud = false] - If true, show the voice playback bar on each page, paused - reading the page
  *     aloud from its saved place, if any (e.g., for a book that's best read aloud)
  * @property {?string} [url = 'README.md'] - The default resource URL
+ * @property {?string} [voice = null] - The default voice playback voice - a PicoVox voice key (e.g., "robert"). The
+ *     voice the user chooses (the voice playback bar's) overrides it.
  */
 
 
@@ -239,6 +241,7 @@ export class MarkdownUp {
         this.menu = (options !== null ? options.menu : null) ?? true;
         this.readAloud = (options !== null ? options.readAloud : null) ?? false;
         this.url = (options !== null ? options.url : null) ?? 'README.md';
+        this.voiceDefault = (options !== null ? options.voice : null) ?? null;
         this.runtimeDocumentKeyDown = null;
         this.runtimeWindowResize = null;
         this.runtimeTimeoutId = null;
@@ -1132,7 +1135,7 @@ export class MarkdownUp {
 
     // Set the voice playback's voice and speaking rate to the preferred voice and speaking rate
     voiceSettings() {
-        this.voice.voice = this.paramsLocal.voice ?? null;
+        this.voice.voice = this.paramsLocal.voice ?? this.voiceDefault;
         this.voice.rate = this.paramsLocal.voiceRate ?? 1;
     }
 

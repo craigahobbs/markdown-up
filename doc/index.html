@@ -157,8 +157,10 @@ edited resumes at the same sentence, if it's still there - otherwise, at the sta
 <p>For a site that's best read aloud (for example, a book), set the application's &quot;readAloud&quot; option -
 each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
 to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
-it; it's shown again on the next page.</p>
-<pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'readAloud': true});
+it; it's shown again on the next page. The &quot;voice&quot; option sets the default voice (a
+<a href="https://github.com/craigahobbs/picovox#readme">PicoVox voice</a> key) - the voice you choose on the
+playback bar overrides it.</p>
+<pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'readAloud': true, 'voice': 'robert'});
 </code></pre>
 <p>The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
