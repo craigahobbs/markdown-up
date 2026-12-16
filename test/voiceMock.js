@@ -105,19 +105,16 @@ export class MockAudio {
         this.srcObject = null;
         this.loop = false;
         this.ended = false;
-        this.paused = true;
         this.calls = [];
     }
 
     play() {
         this.calls.push('play');
-        this.paused = !MockAudio.allowed;
         return MockAudio.allowed ? Promise.resolve() : Promise.reject(new Error('The media element is not allowed to play'));
     }
 
     pause() {
         this.calls.push('pause');
-        this.paused = true;
     }
 }
 
