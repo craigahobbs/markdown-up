@@ -127,10 +127,27 @@ beside the page.
 MarkdownUp reads pages aloud with [PicoVox](https://github.com/craigahobbs/picovox#readme) speech
 synthesis, which runs entirely in the browser. To read the page aloud, click "Read aloud" in the
 MarkdownUp menu in the upper-right of the page. The voice playback bar appears at the bottom of the
-window, with play/pause, rewind, skip back and forward by section (the page's top-level headers),
-voice, and speaking rate controls. Rewind and skip also scroll the page to where the playback moves
-to - the top of the page or the section's header. Code blocks, images, and controls are not read.
-PicoVox speaks English text, and it is loaded when it is first used.
+window, with play/pause, previous and next sentence, rewind, skip back and forward by section (the
+page's top-level headers), voice, and speaking rate controls. Rewind and skip also scroll the page to
+where the playback moves to - the top of the page or the section's header. Code blocks, images, and
+controls are not read. PicoVox speaks English text, and it is loaded when it is first used.
+
+The sentence being read is highlighted, and the page follows it - as the highlighted sentence nears
+the bottom of the window, the page scrolls it up. If you scroll away from the highlighted sentence,
+the page stays where you scrolled.
+
+MarkdownUp remembers where you were reading the last 50 pages you read aloud (in the browser's local
+storage). Clicking "Read aloud" again resumes there; rewind to read from the start. A page you've
+edited resumes at the same sentence, if it's still there - otherwise, at the start of its section.
+
+For a site that's best read aloud (for example, a book), set the application's "readAloud" option -
+each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
+to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
+it; it's shown again on the next page.
+
+~~~ javascript
+const app = new MarkdownUp(window, {'readAloud': true});
+~~~
 
 The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
