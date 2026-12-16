@@ -132,6 +132,10 @@ voice, and speaking rate controls. Rewind and skip also scroll the page to where
 to - the top of the page or the section's header. Code blocks, images, and controls are not read.
 PicoVox speaks English text, and it is loaded when it is first used.
 
+The sentence being read is highlighted, and the page follows it - as the highlighted sentence nears
+the bottom of the window, the page scrolls it up. If you scroll away from the highlighted sentence,
+the page stays where you scrolled.
+
 The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
 media keys, a headset's buttons - are the playback's: play and pause, the previous and next track

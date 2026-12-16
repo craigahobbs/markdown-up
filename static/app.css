@@ -13,6 +13,7 @@
     --markdown-up-menu-hover: light-dark(rgb(0, 0, 0, 0.07), rgb(255, 255, 255, 0.1));
     --markdown-up-menu-shadow: light-dark(rgb(0, 0, 0, 0.18), rgb(0, 0, 0, 0.6));
     --markdown-up-menu-switch: light-dark(rgb(176, 176, 176), rgb(110, 110, 110));
+    --markdown-up-voice-highlight: light-dark(rgb(0, 80, 144, 0.18), rgb(0, 130, 220, 0.5));
 }
 
 
@@ -155,6 +156,12 @@ button.menu-item:hover, a.menu-item:hover {
     min-width: 38px;
     text-align: center;
     font-variant-numeric: tabular-nums;
+}
+
+
+/* The sentence being read aloud */
+::highlight(markdown-up-voice) {
+    background-color: var(--markdown-up-voice-highlight);
 }
 
 

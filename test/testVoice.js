@@ -1,9 +1,10 @@
 // Licensed under the MIT License
 // https://github.com/craigahobbs/markdown-up/blob/main/LICENSE
 
-import {MarkdownUpVoice, voiceElementsParagraphs, voiceElementsSections, voiceRates} from '../lib/voice.js';
+import {MarkdownUpVoice, voiceElementsParagraphs, voiceElementsSections, voiceRates, voiceTextRange} from '../lib/voice.js';
 import {MockAudio, MockAudioContext, flushTasks, mockPicovox, mockVoiceWindow} from './voiceMock.js';
 import {markdownElements, markdownParse} from 'bare-script/lib/include.js';
+import {JSDOM} from 'jsdom/lib/api.js';
 import {strict as assert} from 'node:assert';
 import test from 'node:test';
 
@@ -29,12 +30,16 @@ function testVoice(blocks = 1) {
     };
     const objectURLs = mockVoiceWindow(window);
     const changes = [];
-    const voice = new MarkdownUpVoice(window, () => {
+    const sentencesPlayed = [];
+    const voice = new MarkdownUpVoice(window, (sentencePlayed) => {
         changes.push(voice.state());
+        if (sentencePlayed) {
+            sentencesPlayed.push(voice.sentences().index);
+        }
     });
     const picovox = mockPicovox(blocks);
     voice.loadFn = () => Promise.resolve(picovox);
-    return {voice, changes, errors, listeners, picovox, objectURLs};
+    return {voice, changes, sentencesPlayed, errors, listeners, picovox, objectURLs};
 }
 
 
@@ -187,8 +192,9 @@ test('voiceElementsParagraphs, no sections', () => {
 
 
 test('MarkdownUpVoice, speak', async () => {
-    const {voice, changes, errors, picovox} = testVoice();
+    const {voice, changes, sentencesPlayed, errors, picovox} = testVoice();
     assert.equal(voice.state(), null);
+    assert.equal(voice.sentences(), null);
     assert.equal(voice.audioContext, null);
 
     // Start reading aloud
@@ -198,10 +204,26 @@ test('MarkdownUpVoice, speak', async () => {
     assert.deepEqual(audioContext.calls, ['resume']);
     assert.deepEqual(voice.state(), {'key': 'key1', 'playing': true});
     assert.deepEqual(changes, [{'key': 'key1', 'playing': true}]);
+    assert.deepEqual(voice.sentences(), {
+        'sentences': [
+            {'text': 'Hello there.', 'paragraphStart': true, 'sectionStart': false, 'sectionId': null},
+            {'text': 'How are you?', 'paragraphStart': false, 'sectionStart': false, 'sectionId': null},
+            {'text': 'Good.', 'paragraphStart': true, 'sectionStart': false, 'sectionId': null}
+        ],
+        'index': 0
+    });
 
-    // The sentences are synthesized and scheduled
+    // The sentences are synthesized and scheduled - the sentence being read changes as each sentence's audio starts
+    // (the test's timers run at once)
     await flushTasks();
-    assert.deepEqual(changes, [{'key': 'key1', 'playing': true}, {'key': 'key1', 'playing': true}]);
+    assert.deepEqual(changes, [
+        {'key': 'key1', 'playing': true},
+        {'key': 'key1', 'playing': true},
+        {'key': 'key1', 'playing': true},
+        {'key': 'key1', 'playing': true}
+    ]);
+    assert.deepEqual(sentencesPlayed, [1, 2]);
+    assert.equal(voice.sentences().index, 2);
     assert.deepEqual(picovox.calls, [
         ['Hello there.', {'voice': 'michael', 'rate': 1, 'seed': 1000, 'pause': 0, 'sampleRate': 24000}],
         ['How are you?', {'voice': 'michael', 'rate': 1, 'seed': 1001, 'pause': 0.24, 'sampleRate': 24000}],
@@ -222,13 +244,14 @@ test('MarkdownUpVoice, speak', async () => {
     assert.equal(voice.playback.run, null);
     assert.equal(voice.playback.position, 0);
     assert.equal(voice.playbackSentence(), 0);
-    assert.equal(changes.length, 3);
+    assert.equal(voice.sentences().index, 0);
+    assert.equal(changes.length, 5);
 
     // Play again
     voice.play();
     assert.deepEqual(voice.state(), {'key': 'key1', 'playing': true});
     assert.deepEqual(audioContext.calls, ['resume', 'suspend', 'resume']);
-    assert.equal(changes.length, 4);
+    assert.equal(changes.length, 6);
     await flushTasks();
     assert.equal(audioContext.sources.length, 6);
     assert.equal(picovox.calls.length, 6);
@@ -1302,6 +1325,42 @@ Hello.
 });
 
 
+test('voiceTextRange', () => {
+    const {window} = new JSDOM(`\
+<div id="app">Hello there.</div>
+<p><a>Hello there.</a> Hello <b>there</b>. How are you?</p>
+<pre>Good.</pre><button>Good.</button><svg><text>Good.</text></svg>
+<table><tr><td>Good</td><td>bye!)</td></tr></table>
+`);
+    const {body} = window.document;
+    const isExcluded = (element) => element.id === 'app';
+    const textRange = (texts, ixSentence) => {
+        const range = voiceTextRange(window, body, isExcluded, texts.map((text) => ({text})), ixSentence);
+        if (range === null) {
+            return null;
+        }
+        return [range.toString(), range.startContainer.parentNode.localName, range.endContainer.parentNode.localName];
+    };
+
+    // A sentence that spans elements - the excluded element's, the link button's, and the code block's text isn't read
+    // aloud, and punctuation outside the sentence's last text node isn't in its range
+    const sentences = ['Hello there.', 'How are you?', 'Good.', 'bye!)'];
+    assert.deepEqual(textRange(sentences, 0), ['Hello there', 'p', 'b']);
+
+    // A sentence's range ends with its punctuation
+    assert.deepEqual(textRange(sentences, 1), ['How are you?', 'p', 'p']);
+
+    // The sentences are found in order - the controls' and graphics' text isn't read aloud
+    assert.deepEqual(textRange(sentences, 2), ['Good', 'td', 'td']);
+    assert.deepEqual(textRange(sentences, 3), ['bye!)', 'td', 'td']);
+
+    // A sentence that isn't found has no range - and an earlier sentence that isn't found is skipped
+    assert.equal(textRange(['Missing.'], 0), null);
+    assert.equal(textRange(['How are you?', 'Hello there.'], 1), null);
+    assert.deepEqual(textRange(['Missing.', 'How are you?'], 1), ['How are you?', 'p', 'p']);
+});
+
+
 test('voiceElementsSections', () => {
     const elements = [
         {'html': 'h1', 'attr': {'id': 'the-title'}, 'elem': {'text': 'The  Title '}},
@@ -1357,7 +1416,7 @@ function testVoiceTimers(voice) {
 
 
 test('MarkdownUpVoice, speak from a section', async () => {
-    const {voice, changes, picovox} = testVoice();
+    const {voice, changes, sentencesPlayed, picovox} = testVoice();
     const timers = testVoiceTimers(voice);
     assert.equal(voice.sectionId(), null);
 
@@ -1365,96 +1424,115 @@ test('MarkdownUpVoice, speak from a section', async () => {
     voice.speak(sectionIdParagraphs, true, null, 'second');
     assert.equal(voice.playback.position, 3);
     assert.deepEqual(voice.playback.sentences.map(({sectionId}) => sectionId), [null, 'first', 'first', 'second', 'second']);
+    assert.equal(voice.sentences().index, 3);
     assert.equal(voice.sectionId(), 'second');
     assert.deepEqual(changes, [{'key': null, 'playing': true}]);
     await flushTasks();
     assert.deepEqual(picovox.calls.map(([text]) => text), ['Second Section', 'Body two.']);
-    assert.deepEqual(timers, []);
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false]]);
     assert.equal(changes.length, 2);
 
-    // Skip back to the first section - the section changes at once, and again when the second section's audio starts
+    // Skip back to the first section - the sentence changes at once, and again as each later sentence's audio starts
     const {audioContext} = voice;
     audioContext.currentTime = 0.5;
     assert.deepEqual(voice.skipBack(), {'start': false, 'sectionId': 'first'});
     assert.equal(voice.playback.run.position, 1);
+    assert.equal(voice.sentences().index, 1);
     assert.equal(voice.sectionId(), 'first');
     assert.equal(changes.length, 3);
     await flushTasks();
     assert.deepEqual(picovox.calls.slice(2).map(([text]) => text), ['First Section', 'Body one.', 'Second Section', 'Body two.']);
-    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[2050, false]]);
+    assert.deepEqual(
+        timers.map(({delay, cleared}) => [delay, cleared]),
+        [[1050, true], [1050, false], [2050, false], [3050, false]]
+    );
 
-    // Pause - the section doesn't change while the playback is paused
+    // Pause - the sentence doesn't change while the playback is paused
     voice.pause();
-    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[2050, true]]);
-    assert.equal(voice.sectionId(), 'first');
+    assert.deepEqual(
+        timers.map(({delay, cleared}) => [delay, cleared]),
+        [[1050, true], [1050, true], [2050, true], [3050, true]]
+    );
+    assert.equal(voice.sentences().index, 1);
     assert.equal(changes.length, 4);
 
-    // Play - the section changes when the second section's audio starts
+    // Play - the sentences change when their audio starts (the playback played on into them)
     audioContext.currentTime = 1.5;
     voice.play();
-    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[2050, true], [1050, false]]);
+    assert.deepEqual(timers.slice(4).map(({delay, cleared}) => [delay, cleared]), [[50, false], [1050, false], [2050, false]]);
     assert.equal(changes.length, 5);
-    timers[1].callback();
+    assert.deepEqual(sentencesPlayed, []);
+    timers[4].callback();
+    assert.equal(voice.sentences().index, 2);
+    assert.equal(voice.sectionId(), 'first');
+    timers[5].callback();
+    assert.equal(voice.sentences().index, 3);
     assert.equal(voice.sectionId(), 'second');
-    assert.deepEqual(voice.playback.run.sections, []);
-    assert.equal(changes.length, 6);
+    assert.deepEqual(voice.playback.run.changes.map(({time, index}) => [time, index]), [[3.55, 4]]);
+    assert.equal(changes.length, 7);
+    assert.deepEqual(sentencesPlayed, [2, 3]);
 
     // Rewind - before the first section; the stopped run's timers are cleared
     timers.length = 0;
     assert.deepEqual(voice.rewind(), {'start': true, 'sectionId': null});
     assert.equal(voice.sectionId(), null);
-    assert.equal(changes.length, 7);
+    assert.equal(changes.length, 8);
     await flushTasks();
-    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false], [3050, false]]);
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false], [2050, false], [3050, false]]);
     voice.rewind();
-    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, true], [3050, true]]);
-    assert.equal(changes.length, 7);
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, true], [2050, true], [3050, true]]);
+    assert.equal(changes.length, 8);
     await flushTasks();
 
-    // Skip forward while paused - the section changes at once
+    // Skip forward while paused - the sentence changes at once
     voice.pause();
-    assert.equal(changes.length, 8);
+    assert.equal(changes.length, 9);
     assert.deepEqual(voice.skipForward(), {'start': false, 'sectionId': 'first'});
     assert.equal(voice.playback.position, 1);
     assert.equal(voice.sectionId(), 'first');
-    assert.equal(changes.length, 9);
+    assert.equal(changes.length, 10);
 
     // Skip back while paused - back to before the first section
     assert.deepEqual(voice.skipBack(), {'start': true, 'sectionId': null});
     assert.equal(voice.playback.position, 0);
     assert.equal(voice.sectionId(), null);
-    assert.equal(changes.length, 10);
+    assert.equal(changes.length, 11);
 
     // Rewind while paused - no change
     voice.rewind();
-    assert.equal(changes.length, 10);
+    assert.equal(changes.length, 11);
 
     // Close
     voice.close();
     assert.equal(voice.sectionId(), null);
-    assert.equal(changes.length, 11);
+    assert.equal(changes.length, 12);
+    assert.deepEqual(sentencesPlayed, [2, 3]);
 });
 
 
-test('MarkdownUpVoice, sections scheduled while paused', async () => {
+test('MarkdownUpVoice, sentences scheduled while paused', async () => {
     const {voice, changes} = testVoice();
     const timers = testVoiceTimers(voice);
 
-    // Pause before the sections' audio is scheduled - their section changes wait for the playback to play
+    // Pause before the sentences' audio is scheduled - their sentence changes wait for the playback to play
     voice.speak(sectionIdParagraphs, true, null);
     voice.pause();
     await flushTasks();
     assert.deepEqual(timers, []);
-    assert.deepEqual(voice.playback.run.sections.map(({time, sectionId}) => [time, sectionId]), [[1.05, 'first'], [3.05, 'second']]);
+    assert.deepEqual(voice.playback.run.changes.map(({time, index}) => [time, index]), [[1.05, 1], [2.05, 2], [3.05, 3]]);
+    assert.equal(voice.sentences().index, 0);
     assert.equal(voice.sectionId(), null);
 
     // Play
     voice.play();
-    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false], [3050, false]]);
+    assert.deepEqual(timers.map(({delay, cleared}) => [delay, cleared]), [[1050, false], [2050, false], [3050, false]]);
     timers[0].callback();
     assert.equal(voice.sectionId(), 'first');
     timers[1].callback();
+    assert.equal(voice.sectionId(), 'first');
+    timers[2].callback();
     assert.equal(voice.sectionId(), 'second');
+    assert.equal(voice.sentences().index, 3);
 
     // The playback ends - it's back at the start, before the first section
     const changeCount = changes.length;
@@ -1463,14 +1541,15 @@ test('MarkdownUpVoice, sections scheduled while paused', async () => {
         await flushTasks();
     }
     assert.deepEqual(voice.state(), {'key': null, 'playing': false});
+    assert.equal(voice.sentences().index, 0);
     assert.equal(voice.sectionId(), null);
     assert.equal(changes.length, changeCount + 1);
     voice.close();
 });
 
 
-test('MarkdownUpVoice, section change before its audio starts', async () => {
-    // A section whose audio has already started (the timer is late) changes at once
+test('MarkdownUpVoice, sentence change before its audio starts', async () => {
+    // A sentence whose audio has already started (the timer is late) changes at once
     const {voice} = testVoice();
     const timers = testVoiceTimers(voice);
     voice.speak(sectionIdParagraphs, true, null);
@@ -1478,9 +1557,9 @@ test('MarkdownUpVoice, section change before its audio starts', async () => {
     await flushTasks();
     voice.audioContext.currentTime = 2;
     voice.play();
-    assert.deepEqual(timers.map(({delay}) => delay), [0, 1050]);
+    assert.deepEqual(timers.map(({delay}) => delay), [0, 50, 1050]);
     voice.close();
-    assert.deepEqual(timers.map(({cleared}) => cleared), [true, true]);
+    assert.deepEqual(timers.map(({cleared}) => cleared), [true, true, true]);
 });
 
 

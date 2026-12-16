@@ -2777,6 +2777,121 @@ Goodbye.
 });
 
 
+test('MarkdownUp, read aloud highlight', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    const markdownText = `\
+# The Title
+
+Hello there. How are you?
+
+## Section Two
+
+Goodbye.
+`;
+    const [app] = testVoiceApp(window, {markdownText});
+    await app.render();
+
+    // The browser's highlights, the window's scrolls, the sentences' positions in the window, and the voice playback's
+    // sentence change timers (recorded rather than run)
+    window.CSS.highlights = new Map();
+    window.Highlight = class {
+        constructor(...ranges) {
+            this.ranges = ranges;
+        }
+    };
+    const highlighted = () => {
+        const highlight = window.CSS.highlights.get('markdown-up-voice') ?? null;
+        return highlight !== null ? highlight.ranges.map((range) => range.toString()) : null;
+    };
+    const scrolls = [];
+    window.scrollBy = (options) => {
+        scrolls.push(options);
+    };
+    let isReducedMotion = false;
+    window.matchMedia = (query) => ({'matches': query === '(prefers-reduced-motion: reduce)' && isReducedMotion});
+    const rects = {};
+    window.Range.prototype.getBoundingClientRect = function getBoundingClientRect() {
+        return rects[this.toString()];
+    };
+    const timers = [];
+    window.setTimeout = (callback) => {
+        timers.push(callback);
+        return timers.length;
+    };
+    window.clearTimeout = () => null;
+
+    // Read the page aloud - its first sentence is highlighted
+    menuItem(window, 'Read aloud').click();
+    await flushTasks();
+    assert.deepEqual(highlighted(), ['The Title']);
+    assert.equal(timers.length, 3);
+
+    // The playback plays on into a sentence in the window - the highlight moves, and the page doesn't scroll
+    assert.equal(window.innerHeight, 768);
+    rects['The Title'] = {'top': 10, 'bottom': 40};
+    rects['Hello there.'] = {'top': 50, 'bottom': 70};
+    timers[0]();
+    assert.deepEqual(highlighted(), ['Hello there.']);
+    assert.deepEqual(scrolls, []);
+
+    // The playback plays on into a sentence near the window's bottom - the page follows it, scrolling it to the
+    // window's top quarter
+    rects['How are you?'] = {'top': 600, 'bottom': 620};
+    timers[1]();
+    assert.deepEqual(highlighted(), ['How are you?']);
+    assert.deepEqual(scrolls, [{'top': 408, 'behavior': 'smooth'}]);
+
+    // The page is scrolled away from the highlighted sentence (above or below it) - the page doesn't follow
+    rects['How are you?'] = {'top': -100, 'bottom': -80};
+    rects['Section Two'] = {'top': 900, 'bottom': 920};
+    timers[2]();
+    assert.deepEqual(highlighted(), ['Section Two']);
+    app.voiceHighlight(true);
+    assert.deepEqual(scrolls, [{'top': 408, 'behavior': 'smooth'}]);
+
+    // A sentence above the window's top is followed - instantly, if the user prefers reduced motion
+    rects['Section Two'] = {'top': -10, 'bottom': 10};
+    isReducedMotion = true;
+    app.voiceHighlight(true);
+    assert.deepEqual(scrolls, [{'top': 408, 'behavior': 'smooth'}, {'top': -202, 'behavior': 'instant'}]);
+    scrolls.length = 0;
+
+    // Pause - the sentence stays highlighted
+    voiceButtons(window.document.getElementById('markdownUpVoiceDefault')).Pause.click();
+    assert.deepEqual(highlighted(), ['Section Two']);
+
+    // The page is rendered again - the sentence is highlighted in the new page
+    const rangePrev = app.voiceRange;
+    await app.render(true);
+    assert.notEqual(app.voiceRange, rangePrev);
+    assert.deepEqual(highlighted(), ['Section Two']);
+
+    // No sentence was highlighted, or the sentence isn't in the page - the page doesn't follow
+    app.voiceRange = null;
+    app.voiceHighlight(true);
+    assert.deepEqual(highlighted(), ['Section Two']);
+    window.document.querySelector('h2').remove();
+    app.voiceHighlight(true);
+    assert.equal(highlighted(), null);
+    assert.deepEqual(scrolls, []);
+
+    // Close - the highlight is removed
+    await app.render(true);
+    assert.deepEqual(highlighted(), ['Section Two']);
+    app.voice.close();
+    assert.equal(highlighted(), null);
+    assert.equal(app.voiceRange, null);
+
+    // A script's voice playback isn't highlighted
+    app.createScriptOptions().voice.speak(markdownText, true, null);
+    await flushTasks();
+    assert.equal(highlighted(), null);
+    app.voice.close();
+});
+
+
 test('MarkdownUp, media session', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
