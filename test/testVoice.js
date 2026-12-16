@@ -856,6 +856,56 @@ test('MarkdownUpVoice, media element', async () => {
 });
 
 
+test('MarkdownUpVoice, trace', async () => {
+    const {voice} = testVoice();
+    const events = () => voice.traceEvents.map(({event}) => event);
+    const timers = testVoiceTimers(voice);
+    let traceCount = 0;
+    voice.onTrace = () => {
+        traceCount += 1;
+    };
+
+    // The trace has the playback's and its audio output's events, each with its time
+    voice.speak([{'text': 'One. Two.', 'section': false}], true, null);
+    await flushTasks();
+    assert.deepEqual(events(), [
+        'output created (context suspended, silent loop)',
+        'output start',
+        'speak (2 sentences, from 0)',
+        'run start (sentence 0)',
+        'element play started',
+        'scheduled sentence 0 at 0.1s (context 0.0s)',
+        'scheduled sentence 1 at 1.1s (context 0.0s)'
+    ]);
+    assert(voice.traceEvents.every(({time}) => Number.isInteger(time)));
+    assert.equal(traceCount, 7);
+
+    // The playback plays on into the second sentence
+    timers[0].callback();
+    assert.equal(events().at(-1), 'sentence 1');
+
+    // The media element's events and the audio context's states are traced
+    voice.mediaElement.listeners.stalled();
+    voice.audioContext.onstatechange();
+    assert.deepEqual(events().slice(-2), ['element stalled', 'context running']);
+
+    // Pause, play, and close
+    const eventCount = events().length;
+    voice.pause();
+    voice.play();
+    voice.close();
+    assert.deepEqual(events().slice(eventCount), ['pause', 'output pause', 'play', 'output start', 'close', 'output pause']);
+
+    // The trace keeps the last 300 events
+    for (let ix = 0; ix < 300; ix++) {
+        voice.trace(`event ${ix}`);
+    }
+    assert.equal(voice.traceEvents.length, 300);
+    assert.deepEqual(events().slice(0, 2), ['event 0', 'event 1']);
+    await flushTasks();
+});
+
+
 test('MarkdownUpVoice, media element not allowed', async () => {
     const {voice, errors} = testVoice();
 
@@ -987,6 +1037,11 @@ test('MarkdownUpVoice, audio output broken, iPhone', async () => {
     voice.speak([{'text': 'One.', 'section': false}], true, null);
     await flushTasks();
     const {audioContext, mediaElement} = voice;
+    assert.equal(voice.traceEvents[0].event, 'output created (context suspended, stream)');
+
+    // The stream's events are traced
+    mediaElement.srcObject.getAudioTracks()[0].listeners.mute();
+    assert.equal(voice.traceEvents.at(-1).event, 'stream mute');
 
     // The stream that the media element plays is live - the audio output plays on
     voice.pause();

@@ -3252,6 +3252,95 @@ test('MarkdownUp, page directory state, media controls stop', async () => {
 });
 
 
+test('MarkdownUp, voice trace', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"debug": 1}');
+    const mediaSession = new MockMediaSession();
+    Object.defineProperty(window.navigator, 'mediaSession', {'value': mediaSession});
+    window.MediaMetadata = MockMediaMetadata;
+    const fetches = [];
+    window.fetch = (url, options) => {
+        fetches.push([url.slice(url.lastIndexOf('/') + 1), options]);
+        return url.endsWith('/app.js')
+            ? Promise.resolve({'headers': {'get': (name) => `${name} of app.js`}})
+            : Promise.reject(new Error('Failed to fetch'));
+    };
+    const copies = [];
+    let isCopy = true;
+    Object.defineProperty(window.navigator, 'clipboard', {'value': {
+        'writeText': (text) => {
+            copies.push(text);
+            return isCopy ? Promise.resolve() : Promise.reject(new Error('Not allowed'));
+        }
+    }});
+    const [app] = testVoiceApp(window, {'markdownText': '# The Title\n\nHello there.'});
+    const trace = () => window.document.getElementById('markdownUpVoiceTrace');
+    const traceLines = () => trace().querySelector('.voice-trace-events').textContent.split('\n');
+
+    // A trace event before the page is rendered - there's no trace element yet
+    app.voice.trace('before render');
+    assert.equal(trace(), null);
+
+    // Debug behavior shows the voice trace, most recent first - with the builds of the application's files
+    await app.render();
+    assert.equal(trace(), window.document.body.firstChild);
+    assert.equal(trace().querySelector('.voice-trace-header span').textContent, 'Voice trace');
+    assert.match(traceLines().at(-1), /^\d\d:\d\d:\d\d\.\d{3} before render$/);
+    await flushTasks();
+    assert.deepEqual(fetches, [['app.js', {'cache': 'force-cache'}], ['voice.js', {'cache': 'force-cache'}]]);
+
+    // The trace's events - but for the window's own page show event, whenever it is
+    const traceEvents = () => traceLines().map((line) => line.slice(13)).filter((event) => event !== 'page pageshow');
+    assert.deepEqual(traceEvents(), ['build voice.js: unknown', 'build app.js: Last-Modified of app.js', 'before render']);
+
+    // The page's being shown and hidden, its visibility, and the media controls' actions are traced, with the voice
+    // playback's events
+    window.dispatchEvent(new window.Event('pageshow'));
+    assert.equal(traceLines()[0].slice(13), 'page pageshow');
+    window.document.dispatchEvent(new window.Event('visibilitychange'));
+    window.dispatchEvent(new window.Event('pagehide'));
+    app.voiceReadAloudStart();
+    mediaSession.handlers.pause();
+    assert.deepEqual(traceEvents().slice(0, -3).reverse(), [
+        `page ${window.document.visibilityState}`,
+        'page pagehide',
+        'output created (context suspended, silent loop)',
+        'output start',
+        'speak (2 sentences, from 0)',
+        'run start (sentence 0)',
+        'media control pause',
+        'pause',
+        'output pause'
+    ]);
+    assert.equal(fetches.length, 2);
+
+    // The copy button copies the trace, in order
+    trace().querySelector('.voice-trace-copy').click();
+    assert.deepEqual(copies[0].split('\n'), traceLines().reverse());
+    isCopy = false;
+    trace().querySelector('.voice-trace-copy').click();
+    assert.equal(copies.length, 2);
+    await flushTasks();
+
+    // A page render leaves the trace in place - with the voice playback bar, and without it
+    const traceElement = trace();
+    await app.render(true);
+    assert.equal(trace(), traceElement);
+    app.voice.close();
+    await app.render(true);
+    assert.equal(trace(), traceElement);
+    assert.notEqual(window.document.querySelector('h1'), null);
+
+    // The trace is hidden without debug behavior
+    app.menuSessionToggle('debug');
+    await flushTasks();
+    assert.equal(trace(), null);
+    app.voice.trace('event');
+    assert.equal(trace(), null);
+});
+
+
 test('MarkdownUp, read aloud option, nothing to read', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';

@@ -187,6 +187,12 @@ code analysis on your code and reports warnings for any issues found.
 
 To turn on debug mode, click "Debug" in the MarkdownUp menu in the upper-right of the page.
 
+Debug mode also shows the voice trace, once a page is read aloud - the last events of the voice playback
+and its audio (and the page's visibility and the operating system's media controls), most recent first,
+for diagnosing what a browser does with the playback where there are no developer tools (a phone's lock
+screen, say). The trace begins with the builds of the application's files as the browser has them, and
+its "Copy" button copies it.
+
 
 ## Development
 

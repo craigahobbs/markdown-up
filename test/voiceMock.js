@@ -53,7 +53,13 @@ export class MockAudioContext {
     }
 
     createMediaStreamDestination() {
-        const track = {'readyState': 'live'};
+        const track = {
+            'readyState': 'live',
+            'listeners': {},
+            addEventListener(type, listener) {
+                this.listeners[type] = listener;
+            }
+        };
         this.streamDestination = {'stream': {'getAudioTracks': () => [track]}};
         return this.streamDestination;
     }
@@ -95,8 +101,8 @@ export class MockAudioContext {
 }
 
 
-// A mock media element - its "calls" are its play and pause calls. Unless the class is "allowed", it doesn't play (as
-// when the browser hasn't let the audio start).
+// A mock media element - its "calls" are its play and pause calls, and its "listeners" are its event listeners. Unless
+// the class is "allowed", it doesn't play (as when the browser hasn't let the audio start).
 export class MockAudio {
     static allowed = true;
 
@@ -106,6 +112,11 @@ export class MockAudio {
         this.loop = false;
         this.ended = false;
         this.calls = [];
+        this.listeners = {};
+    }
+
+    addEventListener(type, listener) {
+        this.listeners[type] = listener;
     }
 
     play() {
