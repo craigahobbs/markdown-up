@@ -2574,9 +2574,11 @@ test('MarkdownUp.main, menu options', async () => {
 //
 
 
-// Helper to create an application with a mock audio context and a mock PicoVox
+// Helper to create an application with a mock audio context and a mock PicoVox - the window's text ranges (jsdom has no
+// layout) are at its top
 function testVoiceApp(window, options) {
     mockVoiceWindow(window);
+    window.Range.prototype.getBoundingClientRect = () => ({'top': 0, 'bottom': 20});
     const app = new MarkdownUp(window, options);
     const picovox = mockPicovox();
     app.voice.loadFn = () => Promise.resolve(picovox);
@@ -3046,6 +3048,89 @@ Goodbye.
     assert.equal(places().length, 2);
     app.voice.close();
     await flushTasks();
+});
+
+
+test('MarkdownUp, read aloud option', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    const [app, picovox] = testVoiceApp(window, {'markdownText': `\
+# The Title
+
+Hello there. How are you?
+
+## Section Two
+
+Goodbye.
+`, 'readAloud': true});
+    const scrolls = [];
+    window.scrollBy = (options) => {
+        scrolls.push(options);
+    };
+    window.matchMedia = () => ({'matches': false});
+    const {classList} = window.document.documentElement;
+    await app.render();
+
+    // The page read aloud's voice playback bar is shown, paused - and the page makes room for it. Nothing is loaded or
+    // played until it's played.
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    assert.equal(app.voice.sentences().index, 0);
+    assert.equal(app.voice.audioContext, null);
+    assert(classList.contains('markdown-up-voice'));
+    let bar = window.document.getElementById('markdownUpVoiceDefault');
+    assert.deepEqual(Object.keys(voiceButtons(bar)), voiceButtonLabels('Play'));
+    await flushTasks();
+    assert.deepEqual(picovox.calls, []);
+
+    // Play - the page follows the highlighted sentence (it's in the window, so the page doesn't scroll)
+    voiceButtons(bar).Play.click();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
+    await flushTasks();
+    assert.equal(picovox.calls[0][0], 'The Title');
+    assert.deepEqual(scrolls, []);
+
+    // Close - the bar stays closed as the page is rendered again (the menu's render)
+    voiceButtons(bar).Close.click();
+    assert.equal(app.voice.state(), null);
+    assert(!classList.contains('markdown-up-voice'));
+    await app.render(true);
+    assert.equal(app.voice.state(), null);
+
+    // A new page shows the bar again, paused at the page's saved place - and its play follows the highlighted sentence
+    window.localStorage.setItem('MarkdownUpVoice', JSON.stringify([{
+        'page': 'https://github.com/craigahobbs/README.md#var.vPage=2',
+        'index': 4,
+        'words': 'Goodbye',
+        'sectionId': 'var.vPage=2&section-two'
+    }]));
+    window.location.hash = '#var.vPage=2';
+    await app.render();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    assert.equal(app.voice.sentences().index, 4);
+    window.Range.prototype.getBoundingClientRect = () => ({'top': 700, 'bottom': 720});
+    bar = window.document.getElementById('markdownUpVoiceDefault');
+    voiceButtons(bar).Play.click();
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}]);
+    app.voice.close();
+
+    // A script's voice playback continues on a new page - the page read aloud isn't shown
+    app.createScriptOptions().voice.speak('Hello.', true, 'key1');
+    window.location.hash = '#var.vPage=3';
+    await app.render();
+    assert.deepEqual(app.voice.state(), {'key': 'key1', 'playing': true});
+    app.voice.close();
+    await flushTasks();
+});
+
+
+test('MarkdownUp, read aloud option, nothing to read', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    const [app] = testVoiceApp(window, {'markdownText': '~~~\ncode\n~~~\n', 'readAloud': true});
+    await app.render();
+    assert.equal(app.voice.state(), null);
+    assert.equal(window.document.getElementById('markdownUpVoiceDefault'), null);
+    assert(!window.document.documentElement.classList.contains('markdown-up-voice'));
 });
 
 

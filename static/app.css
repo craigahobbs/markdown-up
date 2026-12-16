@@ -165,7 +165,10 @@ button.menu-item:hover, a.menu-item:hover {
 }
 
 
-/* Voice playback bar */
+/* Voice playback bar - in its own element, the page makes room for it at the bottom */
+.markdown-up-voice body {
+    padding-bottom: 72px;
+}
 .voice-default {
     position: fixed;
     bottom: 16px;

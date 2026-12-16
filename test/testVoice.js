@@ -276,6 +276,42 @@ test('MarkdownUpVoice, speak', async () => {
 });
 
 
+test('MarkdownUpVoice, speak paused', async () => {
+    const {voice, changes, picovox} = testVoice();
+
+    // Speak paused - there's no audio until the playback is played
+    voice.speak([{'text': 'Hello there.', 'section': false}], true, 'key1', null, true);
+    assert.deepEqual(voice.state(), {'key': 'key1', 'playing': false});
+    assert.equal(voice.sentences().index, 0);
+    assert.equal(voice.audioContext, null);
+    assert.equal(changes.length, 1);
+    await flushTasks();
+    assert.deepEqual(picovox.calls, []);
+
+    // Close - there's no audio to pause
+    voice.close();
+    assert.equal(voice.state(), null);
+    assert.equal(voice.audioContext, null);
+
+    // Play - the audio starts
+    voice.speak([{'text': 'Hello there.', 'section': false}], true, 'key1', null, true);
+    voice.play();
+    assert.deepEqual(voice.state(), {'key': 'key1', 'playing': true});
+    const {audioContext, mediaElement} = voice;
+    assert.deepEqual(audioContext.calls, ['resume']);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.map(([text]) => text), ['Hello there.']);
+
+    // Speak paused while playing - the audio is paused
+    voice.speak([{'text': 'Goodbye.', 'section': false}], true, 'key2', null, true);
+    assert.deepEqual(voice.state(), {'key': 'key2', 'playing': false});
+    assert.deepEqual(audioContext.calls, ['resume', 'suspend']);
+    assert.deepEqual(mediaElement.calls, ['play', 'pause']);
+    assert.equal(audioContext.sources[0].stopped, true);
+    voice.close();
+});
+
+
 test('MarkdownUpVoice, no playback', () => {
     const {voice, changes} = testVoice();
     voice.setText([{'text': 'Hello.', 'section': false}], true);

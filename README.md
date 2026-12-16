@@ -140,6 +140,15 @@ MarkdownUp remembers where you were reading the last 50 pages you read aloud (in
 storage). Clicking "Read aloud" again resumes there; rewind to read from the start. A page you've
 edited resumes at the same sentence, if it's still there - otherwise, at the start of its section.
 
+For a site that's best read aloud (for example, a book), set the application's "readAloud" option -
+each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
+to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
+it; it's shown again on the next page.
+
+~~~ javascript
+const app = new MarkdownUp(window, {'readAloud': true});
+~~~
+
 The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
 media keys, a headset's buttons - are the playback's: play and pause, the previous and next track
