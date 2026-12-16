@@ -675,7 +675,7 @@ export class MarkdownUp {
             'audioContextFn': () => this.getAudioContext(),
             'audioNoiseBufferFn': () => this.getAudioNoiseBuffer(),
             'debug': 'debug' in this.paramsSession,
-            // eslint-disable-next-line require-await
+            // simple-lint-disable-next-line require-await
             'fetchFn': async (fetchURL, options) => this.window.fetch(fetchURL, options),
             'fontSize': this.paramsLocal.fontSize ?? this.fontSize,
             'keyStateFn': () => this.keyState,
