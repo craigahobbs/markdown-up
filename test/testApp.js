@@ -3123,6 +3123,28 @@ Goodbye.
 });
 
 
+test('MarkdownUp, voice option', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    const [app] = testVoiceApp(window, {'markdownText': 'Hello.', 'readAloud': true, 'voice': 'robert'});
+    await app.render();
+
+    // The page is read aloud in the default voice
+    const voiceLabel = () => voiceButtons(window.document.getElementById('markdownUpVoiceDefault')).Voice.textContent;
+    assert.equal(app.voice.voice, 'robert');
+    assert.equal(voiceLabel(), 'Robert');
+
+    // The voice the user chooses overrides it
+    window.localStorage.setItem('MarkdownUp', '{"voice": "sarah"}');
+    app.voice.close();
+    window.location.hash = '#var.vPage=2';
+    await app.render();
+    assert.equal(app.voice.voice, 'sarah');
+    assert.equal(voiceLabel(), 'Sarah');
+    app.voice.close();
+});
+
+
 test('MarkdownUp, read aloud option, nothing to read', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
