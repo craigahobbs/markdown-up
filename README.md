@@ -127,10 +127,10 @@ beside the page.
 MarkdownUp reads pages aloud with [PicoVox](https://github.com/craigahobbs/picovox#readme) speech
 synthesis, which runs entirely in the browser. To read the page aloud, click "Read aloud" in the
 MarkdownUp menu in the upper-right of the page. The voice playback bar appears at the bottom of the
-window, with play/pause, rewind, skip back and forward by section (the page's top-level headers),
-voice, and speaking rate controls. Rewind and skip also scroll the page to where the playback moves
-to - the top of the page or the section's header. Code blocks, images, and controls are not read.
-PicoVox speaks English text, and it is loaded when it is first used.
+window, with play/pause, previous and next sentence, rewind, skip back and forward by section (the
+page's top-level headers), voice, and speaking rate controls. Rewind and skip also scroll the page to
+where the playback moves to - the top of the page or the section's header. Code blocks, images, and
+controls are not read. PicoVox speaks English text, and it is loaded when it is first used.
 
 The sentence being read is highlighted, and the page follows it - as the highlighted sentence nears
 the bottom of the window, the page scrolls it up. If you scroll away from the highlighted sentence,

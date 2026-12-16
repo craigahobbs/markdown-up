@@ -360,6 +360,18 @@ button.menu-item:hover, a.menu-item:hover {
     }
 }
 
+/* In a narrow window (a phone's), the voice playback bar is tighter, and it has no rewind button (its first) - skip back
+   from the first section moves to the start */
+@media (max-width: 400px) {
+    .voice {
+        gap: 2px;
+        padding: 6px 4px;
+    }
+    .voice > .voice-button:first-child {
+        display: none;
+    }
+}
+
 /* The voice playback bar is centered in the window - unless the pinned contents drawer would cover it, then it's
    centered beside the drawer */
 @media (min-width: 640px) and (max-width: 959px) {

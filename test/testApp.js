@@ -2590,6 +2590,12 @@ function voiceButtons(bar) {
 }
 
 
+// Helper to get the voice playback bar's button labels - with its play or pause button's label
+function voiceButtonLabels(playLabel) {
+    return ['Rewind', 'Skip back', 'Previous sentence', playLabel, 'Next sentence', 'Skip forward', 'Voice', 'Speaking rate', 'Close'];
+}
+
+
 // Helper to record the page's scrolls - the ID of each element scrolled to, and the arguments of each window scroll
 function voiceScrolls(window) {
     const scrolls = [];
@@ -2616,9 +2622,21 @@ function voiceElements({playing = true, rate = 1, voice = 'Michael'} = {}) {
         'elem': [
             buttonElements('Rewind', 'M5,6 H8 V18 H5 Z M19,6 L10,12 L19,18 Z'),
             buttonElements('Skip back', 'M12,6 L3,12 L12,18 Z M21,6 L12,12 L21,18 Z'),
+            buttonElements(
+                'Previous sentence',
+                'M12,4.5 A8.5,8.5,0,1,1,3.65,14.6 H6.42 A5.8,5.8,0,1,0,12,7.2 V9.8 L7.2,5.6 L12,1.4 Z ' +
+                    'M9.75,11.9 H14.25 A0.75,0.75,0,0,1,14.25,13.4 H9.75 A0.75,0.75,0,0,1,9.75,11.9 Z ' +
+                    'M9.75,14.7 H12.25 A0.75,0.75,0,0,1,12.25,16.2 H9.75 A0.75,0.75,0,0,1,9.75,14.7 Z'
+            ),
             (playing
                 ? buttonElements('Pause', 'M8,6 H11 V18 H8 Z M13,6 H16 V18 H13 Z', true, true)
                 : buttonElements('Play', 'M9,6 L18,12 L9,18 Z', true, true)),
+            buttonElements(
+                'Next sentence',
+                'M12,4.5 A8.5,8.5,0,1,0,20.35,14.6 H17.58 A5.8,5.8,0,1,1,12,7.2 V9.8 L16.8,5.6 L12,1.4 Z ' +
+                    'M9.75,11.9 H14.25 A0.75,0.75,0,0,1,14.25,13.4 H9.75 A0.75,0.75,0,0,1,9.75,11.9 Z ' +
+                    'M9.75,14.7 H12.25 A0.75,0.75,0,0,1,12.25,16.2 H9.75 A0.75,0.75,0,0,1,9.75,14.7 Z'
+            ),
             buttonElements('Skip forward', 'M3,6 L12,12 L3,18 Z M12,6 L21,12 L12,18 Z'),
             {'html': 'button', 'attr': {'type': 'button', 'class': 'voice-text', 'aria-label': 'Voice'}, 'elem': {'text': voice}},
             {'html': 'span', 'attr': {'class': 'voice-separator'}, 'elem': {'text': '|'}},
@@ -2670,7 +2688,7 @@ Goodbye.
     let bar = window.document.getElementById('markdownUpVoiceDefault');
     assert.equal(bar, window.document.body.firstChild);
     assert.equal(bar.className, 'voice-default');
-    assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Pause', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
+    assert.deepEqual(Object.keys(voiceButtons(bar)), voiceButtonLabels('Pause'));
     assert.deepEqual(deleteElementCallbacks(app.voiceElements()), voiceElements());
 
     // The page read aloud isn't a script's voice playback
@@ -2694,7 +2712,7 @@ Goodbye.
     assert.notEqual(bar.firstChild, barVoice);
     voiceButtons(bar).Play.click();
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
-    assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Pause', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
+    assert.deepEqual(Object.keys(voiceButtons(bar)), voiceButtonLabels('Pause'));
 
     // Skip forward, skip back, and rewind - the page scrolls to the section's header, or to its top
     const scrolls = voiceScrolls(window);
@@ -2813,7 +2831,7 @@ Goodbye.
     window.matchMedia = (query) => ({'matches': query === '(prefers-reduced-motion: reduce)' && isReducedMotion});
     const rects = {};
     window.Range.prototype.getBoundingClientRect = function getBoundingClientRect() {
-        return rects[this.toString()];
+        return rects[this.toString()] ?? {'top': 0, 'bottom': 0};
     };
     const timers = [];
     window.setTimeout = (callback) => {
@@ -2858,8 +2876,32 @@ Goodbye.
     assert.deepEqual(scrolls, [{'top': 408, 'behavior': 'smooth'}, {'top': -202, 'behavior': 'instant'}]);
     scrolls.length = 0;
 
+    // The next and previous sentence buttons - the page follows the sentence, even if it's scrolled away from the
+    // sentence that was highlighted
+    const bar = window.document.getElementById('markdownUpVoiceDefault');
+    app.voice.audioContext.currentTime = 3.1;
+    assert.equal(app.voice.playbackSentence(), 3);
+    rects['Section Two'] = {'top': -500, 'bottom': -480};
+    rects['Goodbye.'] = {'top': 700, 'bottom': 720};
+    voiceButtons(bar)['Next sentence'].click();
+    assert.deepEqual(highlighted(), ['Goodbye.']);
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'instant'}]);
+    voiceButtons(bar)['Previous sentence'].click();
+    assert.deepEqual(highlighted(), ['Section Two']);
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'instant'}, {'top': -692, 'behavior': 'instant'}]);
+
+    // A sentence in the window isn't scrolled to
+    rects['How are you?'] = {'top': 70, 'bottom': 90};
+    rects['Section Two'] = {'top': 100, 'bottom': 120};
+    voiceButtons(bar)['Previous sentence'].click();
+    assert.deepEqual(highlighted(), ['How are you?']);
+    voiceButtons(bar)['Next sentence'].click();
+    assert.deepEqual(highlighted(), ['Section Two']);
+    assert.equal(scrolls.length, 2);
+    scrolls.length = 0;
+
     // Pause - the sentence stays highlighted
-    voiceButtons(window.document.getElementById('markdownUpVoiceDefault')).Pause.click();
+    voiceButtons(bar).Pause.click();
     assert.deepEqual(highlighted(), ['Section Two']);
 
     // The page is rendered again - the sentence is highlighted in the new page
@@ -2884,10 +2926,14 @@ Goodbye.
     assert.equal(highlighted(), null);
     assert.equal(app.voiceRange, null);
 
-    // A script's voice playback isn't highlighted
+    // A script's voice playback isn't highlighted - its next sentence doesn't scroll the page
     app.createScriptOptions().voice.speak(markdownText, true, null);
     await flushTasks();
     assert.equal(highlighted(), null);
+    voiceButtons(window.document.getElementById('markdownUpVoiceDefault'))['Next sentence'].click();
+    assert.equal(app.voice.playback.position, 1);
+    assert.equal(highlighted(), null);
+    assert.deepEqual(scrolls, []);
     app.voice.close();
 });
 
@@ -4117,7 +4163,7 @@ test('MarkdownUp, contents read aloud', async () => {
     assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Pause reading aloud']);
     contents.querySelector('[aria-label=\'Pause reading aloud\']').click();
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
-    assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Play', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
+    assert.deepEqual(Object.keys(voiceButtons(bar)), voiceButtonLabels('Play'));
     assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Resume reading aloud']);
     assert.deepEqual(readingLinks(), ['Section Three']);
     voiceButtons(bar).Play.click();
@@ -4130,7 +4176,7 @@ test('MarkdownUp, contents read aloud', async () => {
     contents.querySelector('[aria-label=\'Resume reading aloud\']').click();
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
     assert.equal(app.voice.playback.run.position, 4);
-    assert.deepEqual(Object.keys(voiceButtons(bar)), ['Rewind', 'Skip back', 'Pause', 'Skip forward', 'Voice', 'Speaking rate', 'Close']);
+    assert.deepEqual(Object.keys(voiceButtons(bar)), voiceButtonLabels('Pause'));
     assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Pause reading aloud']);
     await flushTasks();
     assert.equal(picovox.calls.length, resumeCount);

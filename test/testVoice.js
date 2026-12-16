@@ -1563,6 +1563,76 @@ test('MarkdownUpVoice, sentence change before its audio starts', async () => {
 });
 
 
+test('MarkdownUpVoice, sentence back and forward', async () => {
+    const {voice} = testVoice(3);
+    testVoiceTimers(voice);
+
+    // No playback
+    assert.equal(voice.sentenceBack(), null);
+    assert.equal(voice.sentenceForward(), null);
+
+    // No text
+    voice.speak([], true, null);
+    assert.equal(voice.sentenceBack(), null);
+    assert.equal(voice.sentenceForward(), null);
+
+    // Next sentence - into a section, then within it
+    voice.speak(sectionIdParagraphs, true, null);
+    await flushTasks();
+    const {audioContext} = voice;
+    assert.deepEqual(voice.sentenceForward(), {'start': false, 'sectionId': 'first'});
+    assert.equal(voice.playback.position, 1);
+    assert.deepEqual(voice.sentenceForward(), {'start': false, 'sectionId': null});
+    assert.equal(voice.playback.position, 2);
+    assert.equal(voice.sentences().index, 2);
+    await flushTasks();
+
+    // Previous sentence, near the sentence's start - the previous sentence
+    assert.deepEqual(voice.sentenceBack(), {'start': false, 'sectionId': 'first'});
+    assert.equal(voice.playback.position, 1);
+    await flushTasks();
+
+    // Previous sentence, more than two seconds into the sentence - the sentence's start
+    audioContext.currentTime = 2.5;
+    assert.equal(voice.playbackSentence(), 1);
+    assert.deepEqual(voice.sentenceBack(), {'start': false, 'sectionId': 'first'});
+    assert.equal(voice.playback.run.position, 1);
+    await flushTasks();
+
+    // Previous sentence from the first sentence - its start
+    voice.rewind();
+    assert.deepEqual(voice.sentenceBack(), {'start': true, 'sectionId': null});
+    assert.equal(voice.playback.position, 0);
+
+    // Next sentence from the last sentence - the playback doesn't move
+    voice.seek(1000);
+    assert.equal(voice.playback.position, 4);
+    assert.equal(voice.sentenceForward(), null);
+    assert.equal(voice.playback.position, 4);
+    await flushTasks();
+
+    // The playback ends - previous sentence from the start
+    for (const currentTime of [10, 20]) {
+        endSources(audioContext, currentTime);
+        await flushTasks();
+    }
+    assert.equal(voice.playback.run, null);
+    assert.deepEqual(voice.sentenceBack(), {'start': true, 'sectionId': null});
+
+    // Previous sentence past the end of text that isn't final - the last sentence
+    voice.speak([{'text': 'One. Two. Thr', 'section': false}], false, null);
+    for (const currentTime of [30, 40]) {
+        await flushTasks();
+        endSources(audioContext, currentTime);
+    }
+    await flushTasks();
+    assert.equal(voice.playback.position, 2);
+    assert.deepEqual(voice.sentenceBack(), {'start': false, 'sectionId': null});
+    assert.equal(voice.playback.position, 1);
+    voice.close();
+});
+
+
 test('MarkdownUpVoice, moved', async () => {
     const {voice} = testVoice();
 
