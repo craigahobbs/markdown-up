@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.4.3 (2026-12-15)
+
+- [fac762a](https://github.com/craigahobbs/markdown-up/commit/fac762a) - Read aloud is the browser's media - the operating system's media controls \(the lock screen's, the keyboard's media keys, a headset's buttons\) are the voice playback's: play, pause, stop, the previous and next track \(skip back and forward by section\), and seek, with the section being read and the page's title, and the playback's estimated position and duration; it plays on in the background and with the screen locked - a media element plays with the playback's audio context \(silence that loops; on an iPhone, the audio context's own output\), and an output that the browser broke during a long pause is created again at the next play
+
+- [4c5da42](https://github.com/craigahobbs/markdown-up/commit/4c5da42) - jsdom 31.3 - it has matchMedia, so the contents drawer's close test sets a narrow window; the project follows Responsible Maintenance - the README's badge and CLAUDE.md's section; CLAUDE.md reads the build skill for dependencies, optimizing, simplifying, and releases too; the README no longer says how the project was started
+
 ## 5.4.2 (2026-12-15)
 
 - [5f79918](https://github.com/craigahobbs/markdown-up/commit/5f79918) - lint with simple-lint - the makefile stub no longer downloads eslint.config.js, and the eslint dev dependencies are replaced with simple-esm-lint
