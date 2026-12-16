@@ -2771,11 +2771,12 @@ Goodbye.
     assert.equal(window.document.querySelectorAll('.menu-burger').length, 1);
     assert.equal(voiceButtons(bar).Voice.textContent, 'Sarah');
 
-    // A new page ends the page read aloud
+    // A new page ends the page read aloud - the page directory's voice playback bar is shown, so the new page is read
+    // aloud, paused
     window.location.hash = '#var.vPage=2';
     await app.render();
-    assert.equal(app.voice.state(), null);
-    assert.equal(window.document.getElementById('markdownUpVoiceDefault'), null);
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    assert.equal(window.localStorage.getItem('MarkdownUpDirs'), '[{"dir":"https://github.com/craigahobbs/","readAloud":true}]');
 
     // Read aloud again, with the preferred voice and speaking rate
     const callCount = picovox.calls.length;
@@ -3033,7 +3034,7 @@ Goodbye.
     // A page with variables is its own page
     window.location.hash = '#var.vPage=2';
     await app.render();
-    assert.equal(app.voice.state(), null);
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
     await readAloud();
     app.voice.sentenceForward();
     assert.deepEqual(places(), [
@@ -3089,14 +3090,27 @@ Goodbye.
     assert.equal(picovox.calls[0][0], 'The Title');
     assert.deepEqual(scrolls, []);
 
-    // Close - the bar stays closed as the page is rendered again (the menu's render)
+    // Close - the page directory's bar stays closed, as the page is rendered again and on a new page
     voiceButtons(bar).Close.click();
     assert.equal(app.voice.state(), null);
     assert(!classList.contains('markdown-up-voice'));
+    assert.equal(window.localStorage.getItem('MarkdownUpDirs'), '[{"dir":"https://github.com/craigahobbs/","readAloud":false}]');
     await app.render(true);
     assert.equal(app.voice.state(), null);
+    window.location.hash = '#var.vPage=4';
+    await app.render();
+    assert.equal(app.voice.state(), null);
 
-    // A new page shows the bar again, paused at the page's saved place - and its play follows the highlighted sentence
+    // Read aloud - the page directory's bar is shown again
+    window.document.querySelector('.menu-button').click();
+    await flushTasks();
+    menuItem(window, 'Read aloud').click();
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
+    assert.equal(window.localStorage.getItem('MarkdownUpDirs'), '[{"dir":"https://github.com/craigahobbs/","readAloud":true}]');
+    await flushTasks();
+    app.voice.close();
+
+    // A new page shows the bar, paused at the page's saved place - and its play follows the highlighted sentence
     window.localStorage.setItem('MarkdownUpVoice', JSON.stringify([{
         'page': 'https://github.com/craigahobbs/README.md#var.vPage=2',
         'index': 4,
@@ -3142,6 +3156,85 @@ test('MarkdownUp, voice option', async () => {
     assert.equal(app.voice.voice, 'sarah');
     assert.equal(voiceLabel(), 'Sarah');
     app.voice.close();
+});
+
+
+test('MarkdownUp, page directory state', async () => {
+    const {window} = new JSDOM('', {'url': 'https://example.com/book/index.html#var.vPage=1'});
+    window.matchMedia = () => ({'matches': true});
+    const [app] = testVoiceApp(window, {'markdownText': contentsMarkdown, 'contents': true});
+    const dirStates = () => JSON.parse(window.localStorage.getItem('MarkdownUpDirs'));
+
+    // The contents option opens the drawer in a wide window (where it's pinned beside the page)
+    assert.equal(app.pageDir(), 'https://example.com/book/');
+    await app.render();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+    assert.equal(dirStates(), null);
+
+    // The page directory's state overrides the option - in a narrow window too
+    app.contentsClose();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    assert.deepEqual(dirStates(), [{'dir': 'https://example.com/book/', 'contents': false}]);
+    window.location.hash = '#var.vPage=2';
+    await app.render();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+    app.dirStateSet('contents', true);
+    window.matchMedia = () => ({'matches': false});
+    app.renderContents();
+    assert.notEqual(window.document.getElementById('markdownUpContents'), null);
+
+    // In a narrow window, the option doesn't open the drawer (it would be over the page)
+    window.localStorage.removeItem('MarkdownUpDirs');
+    app.renderContents();
+    assert.equal(window.document.getElementById('markdownUpContents'), null);
+
+    // Other directories' states are kept, most recent first - at most 50 of them
+    window.localStorage.setItem(
+        'MarkdownUpDirs',
+        JSON.stringify(Array.from({'length': 50}, (unused, ix) => ({'dir': `https://example.com/dir${ix}/`, 'contents': true})))
+    );
+    app.dirStateSet('readAloud', false);
+    assert.equal(dirStates().length, 50);
+    assert.deepEqual(dirStates()[0], {'dir': 'https://example.com/book/', 'readAloud': false});
+    assert.deepEqual(dirStates()[49], {'dir': 'https://example.com/dir48/', 'contents': true});
+    app.dirStateSet('contents', true);
+    assert.deepEqual(dirStates()[0], {'dir': 'https://example.com/book/', 'readAloud': false, 'contents': true});
+    assert.equal(dirStates().length, 50);
+
+    // Invalid states are ignored
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": 1}]');
+    assert.deepEqual(app.dirState(), {});
+    app.dirStateSet('contents', false);
+    assert.deepEqual(dirStates(), [{'dir': 'https://example.com/book/', 'contents': false}]);
+});
+
+
+test('MarkdownUp, page directory state, media controls stop', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    const mediaSession = new MockMediaSession();
+    Object.defineProperty(window.navigator, 'mediaSession', {'value': mediaSession});
+    window.MediaMetadata = MockMediaMetadata;
+    const [app] = testVoiceApp(window, {'markdownText': 'Hello.', 'readAloud': true});
+    await app.render();
+
+    // The media controls' stop closes the page directory's voice playback bar
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    mediaSession.handlers.stop();
+    assert.equal(app.voice.state(), null);
+    assert.deepEqual(app.dirState(), {'dir': 'https://github.com/craigahobbs/', 'readAloud': false});
+
+    // With no playback, stop does nothing
+    window.localStorage.removeItem('MarkdownUpDirs');
+    mediaSession.handlers.stop();
+    assert.deepEqual(app.dirState(), {});
+
+    // A script's voice playback's stop doesn't close the page directory's bar
+    app.createScriptOptions().voice.speak('Hello.', true, 'key1');
+    mediaSession.handlers.stop();
+    assert.equal(app.voice.state(), null);
+    assert.deepEqual(app.dirState(), {});
+    await flushTasks();
 });
 
 
@@ -3769,7 +3862,7 @@ test('MarkdownUp, contents', async () => {
     // Click the contents menu item - the drawer opens and the menu closes
     menuItem(window, 'Contents').click();
     await flushPromises();
-    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{"contents":1}');
+    assert.equal(window.localStorage.getItem('MarkdownUpDirs'), '[{"dir":"https://github.com/craigahobbs/","contents":true}]');
     assert.equal(window.document.querySelector('.menu'), null);
     const contents = window.document.getElementById('markdownUpContents');
     assert.equal(contents, window.document.body.firstChild);
@@ -3834,11 +3927,10 @@ test('MarkdownUp, contents close', async () => {
     // A narrow window - the drawer opens over the page
     window.matchMedia = () => ({'matches': false});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
     const open = () => {
-        app.paramsSession.contents = 1;
-        window.sessionStorage.setItem('MarkdownUp', JSON.stringify(app.paramsSession));
+        app.dirStateSet('contents', true);
         app.renderContents();
         return window.document.getElementById('markdownUpContents');
     };
@@ -3849,7 +3941,7 @@ test('MarkdownUp, contents close', async () => {
     const bodyLast = window.document.body.lastChild;
     window.document.querySelector('.contents-close').click();
     assert.equal(window.document.getElementById('markdownUpContents'), null);
-    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{}');
+    assert.equal(window.localStorage.getItem('MarkdownUpDirs'), '[{"dir":"https://github.com/craigahobbs/","contents":false}]');
     assert.equal(window.document.body.lastChild, bodyLast);
 
     // A click on the backdrop closes the drawer
@@ -3893,7 +3985,7 @@ test('MarkdownUp, contents close', async () => {
     await app.render();
     assert.equal(window.document.getElementById('markdownUpContents'), null);
     assert(!window.document.documentElement.classList.contains('markdown-up-contents'));
-    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{"contents":1}');
+    assert.equal(window.localStorage.getItem('MarkdownUpDirs'), '[{"dir":"https://github.com/craigahobbs/","contents":true}]');
     assert.notEqual(window.document.querySelector('.markdown'), null);
     window.location.hash = '#';
     await app.render();
@@ -3934,7 +4026,7 @@ test('MarkdownUp, contents page place', async () => {
     assert.deepEqual(app.pagePlace(), [span, -5]);
 
     // Opening the drawer keeps the page's place
-    app.paramsSession.contents = 1;
+    app.dirStateSet('contents', true);
     app.renderContents();
     assert(classList.contains('markdown-up-contents'));
     assert.deepEqual(scrolls, [[0, -40]]);
@@ -3950,7 +4042,7 @@ test('MarkdownUp, contents page place', async () => {
 
     // The page isn't scrolled if its place doesn't move (the drawer is over the page)
     tops.open = -5;
-    app.paramsSession.contents = 1;
+    app.dirStateSet('contents', true);
     app.renderContents();
     assert(classList.contains('markdown-up-contents'));
     assert.deepEqual(scrolls, [[0, -40], [0, 40]]);
@@ -3960,7 +4052,7 @@ test('MarkdownUp, contents page place', async () => {
 test('MarkdownUp, contents navigate', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#var.vPage=2';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     window.matchMedia = () => ({'matches': true});
     const scrolls = voiceScrolls(window);
     const [app] = testVoiceApp(window, {'markdownText': '## One\n\nHello'});
@@ -4018,7 +4110,7 @@ test('MarkdownUp, contents navigate', async () => {
 test('MarkdownUp, contents focus', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
     await app.render();
     const contents = window.document.getElementById('markdownUpContents');
@@ -4060,7 +4152,7 @@ main()
     assert.equal(app.createScriptOptions().windowWidthFn(), 1024);
 
     // Opening the pinned drawer narrows the page - the application's window resize handler is called
-    app.paramsSession.contents = 1;
+    app.dirStateSet('contents', true);
     app.renderContentsResize();
     await flushPromises();
     assert.notEqual(window.document.getElementById('markdownUpContents'), null);
@@ -4075,7 +4167,7 @@ main()
 
     // The drawer over the page doesn't change the page's width
     pinned = false;
-    app.paramsSession.contents = 1;
+    app.dirStateSet('contents', true);
     app.renderContentsResize();
     await flushPromises();
     assert.notEqual(window.document.getElementById('markdownUpContents'), null);
@@ -4087,7 +4179,7 @@ main()
 test('MarkdownUp, contents window width, no resize handler', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#subtitle';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     window.matchMedia = () => ({'matches': true});
     const scrolls = voiceScrolls(window);
     const app = new MarkdownUp(window, {'markdownText': `\
@@ -4138,7 +4230,7 @@ markdownPrint('Width: ' + windowWidth())
 test('MarkdownUp, contents window width, sections by width, resize handler', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     window.matchMedia = () => ({'matches': true});
     const app = new MarkdownUp(window, {'markdownText': `\
 ~~~ markdown-script
@@ -4239,7 +4331,7 @@ markdownPrint('## Early')
 test('MarkdownUp, contents window width, sections by width', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     window.matchMedia = () => ({'matches': true});
     const app = new MarkdownUp(window, {'markdownText': `\
 ~~~ markdown-script
@@ -4261,7 +4353,7 @@ markdownPrint('Width: ' + windowWidth())
 test('MarkdownUp, contents window width, unused', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     window.matchMedia = () => ({'matches': true});
     const app = new MarkdownUp(window, {'markdownText': contentsMarkdown});
 
@@ -4275,7 +4367,7 @@ test('MarkdownUp, contents window width, unused', async () => {
 test('MarkdownUp, contents no menu', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     const app = new MarkdownUp(window, {'markdownText': contentsMarkdown, 'menu': false});
     await app.render();
     assert.equal(window.document.getElementById('markdownUpContents'), null);
@@ -4285,7 +4377,7 @@ test('MarkdownUp, contents no menu', async () => {
 test('MarkdownUp, contents sections', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"contents": 1}');
+    window.localStorage.setItem('MarkdownUpDirs', '[{"dir": "https://github.com/craigahobbs/", "contents": true}]');
     const app = new MarkdownUp(window, {'markdownText': '## One\n\nHello'});
     await app.render();
 
