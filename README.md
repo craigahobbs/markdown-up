@@ -150,11 +150,11 @@ storage). Clicking "Read aloud" again resumes there; rewind to read from the sta
 edited resumes at the same sentence, if it's still there - otherwise, at the start of its section.
 
 For a site that's best read aloud (for example, a book), set the application's "readAloud" option -
-each page shows the voice playback bar, paused at the page's saved place (or at its start). Click play
-to start reading there - the page scrolls to the highlighted sentence. Close the bar to read without
-it. Like the contents drawer, the bar is remembered for the page's directory - once you've read a
-page aloud, its directory's pages show the bar, paused, until you close it (with or without the
-option). The "voice" option sets the default voice (a
+each page shows the voice playback bar, paused at the page's saved place (or at its start), and the
+page scrolls to the highlighted sentence there. Click play to start reading. Close the bar to read
+without it. Like the contents drawer, the bar is remembered for the page's directory - once you've
+read a page aloud, its directory's pages show the bar, paused, until you close it (with or without
+the option). The "voice" option sets the default voice (a
 [PicoVox voice](https://github.com/craigahobbs/picovox#readme) key) - the voice you choose on the
 playback bar overrides it.
 

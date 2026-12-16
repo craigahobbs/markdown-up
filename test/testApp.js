@@ -3110,21 +3110,24 @@ Goodbye.
     await flushTasks();
     app.voice.close();
 
-    // A new page shows the bar, paused at the page's saved place - and its play follows the highlighted sentence
+    // A new page shows the bar, paused at the page's saved place - the page follows the highlighted sentence there
+    // (instantly, rather than navigating to the URL's header ID), as its play does
     window.localStorage.setItem('MarkdownUpVoice', JSON.stringify([{
         'page': 'https://github.com/craigahobbs/README.md#var.vPage=2',
         'index': 4,
         'words': 'Goodbye',
         'sectionId': 'var.vPage=2&section-two'
     }]));
-    window.location.hash = '#var.vPage=2';
+    window.Range.prototype.getBoundingClientRect = () => ({'top': 700, 'bottom': 720});
+    window.location.hash = '#var.vPage=2&the-title';
     await app.render();
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
     assert.equal(app.voice.sentences().index, 4);
-    window.Range.prototype.getBoundingClientRect = () => ({'top': 700, 'bottom': 720});
+    assert.equal(window.location.hash, '#var.vPage=2&the-title');
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'instant'}]);
     bar = window.document.getElementById('markdownUpVoiceDefault');
     voiceButtons(bar).Play.click();
-    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}]);
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'instant'}, {'top': 508, 'behavior': 'smooth'}]);
     app.voice.close();
 
     // A script's voice playback continues on a new page - the page read aloud isn't shown
