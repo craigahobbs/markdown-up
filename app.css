@@ -384,6 +384,42 @@ button.menu-item:hover, a.menu-item:hover {
 }
 
 
+/* Voice trace (debug behavior) - the voice playback's and its audio output's last events */
+.voice-trace {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 11;
+    box-sizing: border-box;
+    width: min(440px, calc(100vw - 64px));
+    max-height: 45vh;
+    overflow: auto;
+    padding: 6px 8px;
+    border: 1px solid var(--barescript-color-border);
+    border-radius: 6px;
+    background: var(--markdown-up-menu-background);
+    color: var(--barescript-color-foreground);
+    font-family: monospace;
+    font-size: 11px;
+    line-height: 1.3;
+}
+.voice-trace-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    font-weight: bold;
+}
+.voice-trace-copy {
+    font: inherit;
+}
+.voice-trace-events {
+    margin: 0;
+    font: inherit;
+    white-space: pre-wrap;
+}
+
+
 /* Menu, voice playback bar, and contents drawer keyboard focus */
 .menu-button:focus-visible, .menu-item:focus-visible, .menu-step:focus-visible, .voice-button:focus-visible,
 .voice-text:focus-visible, .contents-close:focus-visible, .contents-link:focus-visible, .contents-read:focus-visible {
@@ -394,7 +430,7 @@ button.menu-item:hover, a.menu-item:hover {
 
 @media print
 {
-    .menu, .menu-backdrop, .menu-burger, .voice, .voice-default, .contents, .contents-backdrop {
+    .menu, .menu-backdrop, .menu-burger, .voice, .voice-default, .voice-trace, .contents, .contents-backdrop {
         display: none;
     }
     .markdown-up-contents body {
