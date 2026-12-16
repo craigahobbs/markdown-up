@@ -1421,7 +1421,7 @@ test('MarkdownUpVoice, speak from a section', async () => {
     assert.equal(voice.sectionId(), null);
 
     // Speak from the second section
-    voice.speak(sectionIdParagraphs, true, null, 'second');
+    voice.speak(sectionIdParagraphs, true, null, {'sectionId': 'second'});
     assert.equal(voice.playback.position, 3);
     assert.deepEqual(voice.playback.sentences.map(({sectionId}) => sectionId), [null, 'first', 'first', 'second', 'second']);
     assert.equal(voice.sentences().index, 3);
@@ -1680,9 +1680,59 @@ test('MarkdownUpVoice, moved', async () => {
 });
 
 
+test('MarkdownUpVoice, place', () => {
+    const {voice} = testVoice();
+
+    // No playback, or no sentences
+    assert.equal(voice.place(), null);
+    voice.speak([], true, null);
+    assert.equal(voice.place(), null);
+
+    // A sentence before any section, and a sentence in a section with an ID
+    voice.speak(sectionIdParagraphs, true, null);
+    assert.deepEqual(voice.place(), {'index': 0, 'words': 'Introone'});
+    voice.sentenceForward();
+    voice.sentenceForward();
+    assert.deepEqual(voice.place(), {'index': 2, 'words': 'Bodyone', 'sectionId': 'first'});
+    voice.close();
+    assert.equal(voice.place(), null);
+});
+
+
+test('MarkdownUpVoice, speak from a place', () => {
+    const {voice} = testVoice();
+    const paragraphs = [
+        {'text': 'Yes. Intro.', 'section': false},
+        {'text': 'First', 'section': true, 'id': 'first'},
+        {'text': 'Yes. Body one.', 'section': false},
+        {'text': 'Second', 'section': true, 'id': 'second'},
+        {'text': 'Yes. Body two.', 'section': false}
+    ];
+
+    // The place's sentence - the one with its words nearest its index
+    voice.speak(paragraphs, true, null, {'index': 3, 'words': 'Bodyone'});
+    assert.equal(voice.playback.position, 4);
+    voice.speak(paragraphs, true, null, {'index': 4, 'words': 'Yes'});
+    assert.equal(voice.playback.position, 3);
+    voice.speak(paragraphs, true, null, {'index': 6, 'words': 'Yes'});
+    assert.equal(voice.playback.position, 6);
+    voice.speak(paragraphs, true, null, {'index': 0, 'words': 'Yes'});
+    assert.equal(voice.playback.position, 0);
+
+    // The place's sentence isn't found - its section's start, or else the start
+    voice.speak(paragraphs, true, null, {'index': 3, 'words': 'Bodythree', 'sectionId': 'second'});
+    assert.equal(voice.playback.position, 5);
+    voice.speak(paragraphs, true, null, {'index': 3, 'words': 'Bodythree', 'sectionId': 'third'});
+    assert.equal(voice.playback.position, 0);
+    voice.speak(paragraphs, true, null, {'index': 3, 'words': 'Bodythree'});
+    assert.equal(voice.playback.position, 0);
+    voice.close();
+});
+
+
 test('MarkdownUpVoice, speak from an unknown section', async () => {
     const {voice, picovox} = testVoice();
-    voice.speak(sectionIdParagraphs, true, null, 'unknown');
+    voice.speak(sectionIdParagraphs, true, null, {'sectionId': 'unknown'});
     assert.equal(voice.playback.position, 0);
     assert.equal(voice.sectionId(), null);
     await flushTasks();
@@ -1694,7 +1744,7 @@ test('MarkdownUpVoice, speak from an unknown section', async () => {
 
 test('MarkdownUpVoice, speak from a section, no text', () => {
     const {voice} = testVoice();
-    voice.speak([], true, null, 'first');
+    voice.speak([], true, null, {'sectionId': 'first'});
     assert.equal(voice.playback.position, 0);
     assert.equal(voice.sectionId(), null);
     voice.close();

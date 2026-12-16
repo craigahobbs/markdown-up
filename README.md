@@ -136,6 +136,10 @@ The sentence being read is highlighted, and the page follows it - as the highlig
 the bottom of the window, the page scrolls it up. If you scroll away from the highlighted sentence,
 the page stays where you scrolled.
 
+MarkdownUp remembers where you were reading the last 50 pages you read aloud (in the browser's local
+storage). Clicking "Read aloud" again resumes there; rewind to read from the start. A page you've
+edited resumes at the same sentence, if it's still there - otherwise, at the start of its section.
+
 The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
 media keys, a headset's buttons - are the playback's: play and pause, the previous and next track

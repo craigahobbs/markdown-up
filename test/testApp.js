@@ -2938,6 +2938,117 @@ Goodbye.
 });
 
 
+test('MarkdownUp, read aloud resume', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    const markdownText = `\
+# The Title
+
+Hello there. How are you?
+
+## Section Two
+
+Goodbye.
+`;
+    const [app] = testVoiceApp(window, {markdownText});
+    await app.render();
+
+    // The window's scrolls, the sentences' positions in the window, and the voice playback's sentence change timers
+    // (recorded rather than run)
+    const scrolls = [];
+    window.scrollBy = (options) => {
+        scrolls.push(options);
+    };
+    window.matchMedia = () => ({'matches': false});
+    let rectTop = 0;
+    window.Range.prototype.getBoundingClientRect = () => ({'top': rectTop, 'bottom': rectTop + 20});
+    const timers = [];
+    window.setTimeout = (callback) => {
+        timers.push(callback);
+        return timers.length;
+    };
+    window.clearTimeout = () => null;
+    const places = () => JSON.parse(window.localStorage.getItem('MarkdownUpVoice'));
+    const readAloud = async () => {
+        window.document.querySelector('.menu-button').click();
+        await flushTasks();
+        menuItem(window, 'Read aloud').click();
+    };
+    const page = 'https://github.com/craigahobbs/README.md';
+
+    // Read the page aloud - at its start, it has no place
+    menuItem(window, 'Read aloud').click();
+    assert.equal(app.voice.playback.position, 0);
+    assert.deepEqual(places(), []);
+    await flushTasks();
+
+    // The page's place is saved as the playback plays on
+    timers[0]();
+    assert.deepEqual(places(), [{page, 'index': 1, 'words': 'Hellothere', 'sectionId': 'the-title'}]);
+    timers[1]();
+    assert.deepEqual(places(), [{page, 'index': 2, 'words': 'Howareyou', 'sectionId': 'the-title'}]);
+
+    // Close - the place is kept
+    app.voice.close();
+    assert.deepEqual(places(), [{page, 'index': 2, 'words': 'Howareyou', 'sectionId': 'the-title'}]);
+
+    // Read the page aloud again - it resumes at its place, and the page follows the highlighted sentence there
+    rectTop = 700;
+    await readAloud();
+    assert.equal(app.voice.playback.position, 2);
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}]);
+
+    // Rewind - the page has no place
+    app.voiceMoved(app.voice.rewind());
+    assert.deepEqual(places(), []);
+
+    // Read the page aloud from the start - the page doesn't scroll
+    app.voice.close();
+    await readAloud();
+    assert.equal(app.voice.playback.position, 0);
+    assert.equal(scrolls.length, 1);
+
+    // The other pages' places are kept, most recent first - at most 50 of them
+    window.localStorage.setItem(
+        'MarkdownUpVoice',
+        JSON.stringify(Array.from({'length': 50}, (unused, ix) => ({'page': `page${ix}`, 'index': 1, 'words': 'Hello'})))
+    );
+    app.voice.sentenceForward();
+    assert.equal(places().length, 50);
+    assert.deepEqual(places()[0], {page, 'index': 1, 'words': 'Hellothere', 'sectionId': 'the-title'});
+    assert.deepEqual(places()[1], {'page': 'page0', 'index': 1, 'words': 'Hello'});
+    assert.deepEqual(places()[49], {'page': 'page48', 'index': 1, 'words': 'Hello'});
+
+    // Invalid places are ignored
+    window.localStorage.setItem('MarkdownUpVoice', '[{"page": "page0"}]');
+    app.voice.sentenceForward();
+    assert.deepEqual(places(), [{page, 'index': 2, 'words': 'Howareyou', 'sectionId': 'the-title'}]);
+    window.localStorage.setItem('MarkdownUpVoice', 'not JSON');
+    app.voice.sentenceForward();
+    assert.deepEqual(places(), [{page, 'index': 3, 'words': 'SectionTwo', 'sectionId': 'section-two'}]);
+
+    // A page with variables is its own page
+    window.location.hash = '#var.vPage=2';
+    await app.render();
+    assert.equal(app.voice.state(), null);
+    await readAloud();
+    app.voice.sentenceForward();
+    assert.deepEqual(places(), [
+        {'page': `${page}#var.vPage=2`, 'index': 1, 'words': 'Hellothere', 'sectionId': 'var.vPage=2&the-title'},
+        {page, 'index': 3, 'words': 'SectionTwo', 'sectionId': 'section-two'}
+    ]);
+    app.voice.close();
+
+    // A script's voice playback has no place
+    app.createScriptOptions().voice.speak(markdownText, true, null);
+    app.voice.sentenceForward();
+    assert.equal(places().length, 2);
+    app.voice.close();
+    await flushTasks();
+});
+
+
 test('MarkdownUp, media session', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
