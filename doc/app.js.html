@@ -1094,10 +1094,10 @@ export class MarkdownUp {
     }
 
 
-    // Read the page aloud and close the menu. Reading resumes at the page's saved place, if any, and the page follows
-    // the highlighted sentence there.
+    // Read the page aloud and close the menu. Reading resumes at the page's saved place, if any (or else, the start),
+    // and the page follows the highlighted sentence there.
     menuReadAloud() {
-        if (this.voiceReadAloudStart() &amp;&amp; this.voice.sentences().index !== 0) {
+        if (this.voiceReadAloudStart()) {
             this.voiceFollow();
         }
         this.menuSessionToggle('menu');
