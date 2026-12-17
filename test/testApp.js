@@ -253,7 +253,7 @@ test('MarkdownUp, link navigation scrolls to the top', async () => {
     };
 
     window.location.hash = '#url=a.md';
-    const app = new MarkdownUp(window, {'menu': false});
+    const app = new MarkdownUp(window, {'files': true, 'menu': false});
     await app.run();
     assert.equal(window.document.title, 'a.md');
     assert.deepEqual(scrolls, []);
@@ -263,10 +263,23 @@ test('MarkdownUp, link navigation scrolls to the top', async () => {
     assert.equal(window.document.title, 'b.md');
     assert.deepEqual(scrolls, [[0, 0]]);
 
-    // A link to the document's section doesn't - nor does a link that changes only the page's variables
+    // A link to the document's section doesn't - nor does a link that changes only the page's variables, nor the
+    // document's Markdown text (the menu's "Markdown source", on and off)
     await navigate('#url=b.md&section');
     await navigate('#url=b.md&var.vValue=1');
+    await navigate('#url=b.md&var.vValue=1&view=markdown');
+    assert(window.document.body.innerHTML.includes('# b.md'));
+    await navigate('#url=b.md&var.vValue=1');
     assert.deepEqual(scrolls, [[0, 0]]);
+
+    // The files view is another page, as is the document after it
+    await navigate('#url=b.md&var.vValue=1&view=files');
+    assert.equal(window.document.title, 'Files');
+    assert.deepEqual(scrolls, [[0, 0], [0, 0]]);
+    await navigate('#url=b.md&var.vValue=1');
+    assert.equal(window.document.title, 'b.md');
+    assert.deepEqual(scrolls, [[0, 0], [0, 0], [0, 0]]);
+    scrolls.length = 1;
 
     // A link to the page with no header ID scrolls to its top
     await navigate('#var.vValue=1&url=b.md');
