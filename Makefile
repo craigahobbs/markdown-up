@@ -75,6 +75,19 @@ app: doc tarball build/markdown.css
 		mv $$FILE.tmp $$FILE; \
 	done
 
+    # The service worker's files - what the application loads: its files, and its packages' libraries (not their
+    # documentation, nor the application's, nor the tarball) - and its version, their checksum. A deploy that changes a
+    # file is a new version, which a browser installs.
+	cd build/app && \
+		FILES=`find . -type f ! -name sw.js | sed 's|^\./||' | \
+			grep -v -E '^(doc/.*|markdown-up\.tar\.gz|[^/]+/(LICENSE|README\.md|SKILL\.md|package\.json|bin/.*))$$' | sort` && \
+		echo "$$FILES" | awk 'BEGIN { printf "[" } { printf "%s\"%s\"", (NR > 1 ? ", " : ""), $$0 } END { print "]" }' \
+			> precache.json && \
+		VERSION=`cat $$FILES | cksum | cut -d ' ' -f 1` && \
+		sed -e "s/^const version = 'development';$$/const version = '$$VERSION';/" sw.js > sw.js.tmp && \
+		mv sw.js.tmp sw.js && \
+		grep -q "^const version = '$$VERSION';$$" sw.js
+
 
 tarball: build/npm.build build/markdown.css
 	rm -rf build/markdown-up

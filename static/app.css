@@ -41,6 +41,19 @@
     border-color: var(--barescript-color-border);
     background: var(--markdown-up-menu-background);
 }
+.menu-update {
+    position: relative;
+}
+.menu-update::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--barescript-color-link);
+}
 
 
 /* Menu */

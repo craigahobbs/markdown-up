@@ -41,13 +41,18 @@ function iconElements(path, size = 18, fill = false) {
 
 
 // Helper function to create the menu burger elements
-function menuBurgerElements({menu = false} = {}) {
+function menuBurgerElements({menu = false, update = false} = {}) {
     return {
         'html': 'div',
         'attr': {'class': 'menu-burger'},
         'elem': {
             'html': 'button',
-            'attr': {'type': 'button', 'class': 'menu-button', 'aria-label': 'Menu', 'aria-expanded': `${menu}`},
+            'attr': {
+                'type': 'button',
+                'class': `menu-button${update ? ' menu-update' : ''}`,
+                'aria-label': 'Menu',
+                'aria-expanded': `${menu}`
+            },
             'elem': iconElements('M3,5 L21,5 M3,12 L21,12 M3,19 L21,19', 22)
         }
     };
@@ -57,7 +62,8 @@ function menuBurgerElements({menu = false} = {}) {
 // Helper function to create the menu elements
 function menuElements({
     contents = null, darkMode = false, debug = false, files = null, fontSize = 12, fontSizeDown = true, fontSizeUp = true,
-    helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, paste = false, readAloud = true, viewMarkdown = false
+    helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, paste = false, readAloud = true, update = false,
+    viewMarkdown = false
 } = {}) {
     const itemElements = (label, path, checked = null) => ({
         'html': 'button',
@@ -99,6 +105,10 @@ function menuElements({
             'html': 'div',
             'attr': {'class': 'menu', 'role': 'menu'},
             'elem': [
+                !update ? null : [
+                    itemElements('Update MarkdownUp', 'M12,3 L12,15 M7,10 L12,15 L17,10 M4,20 L20,20'),
+                    separatorElements
+                ],
                 !readAloud ? null : [
                     itemElements('Read aloud', 'M3,9 L7,9 L12,5 L12,19 L7,15 L3,15 Z M16,9 A4,4,0,0,1,16,15 M18.5,6 A8,8,0,0,1,18.5,18'),
                     contents === null ? null : itemElements(
@@ -5098,4 +5108,82 @@ test('MarkdownUp, files menu', async () => {
     menuItem(window, 'Files').click();
     await flushPromises();
     assert.deepEqual(menuLabels(), ['Open file…', 'Paste', 'Files', ...menuOther]);
+});
+
+
+// Helper function to create a window with a mock service worker container - a new version of the application is
+// waiting, if isWaiting is true. Its "calls" are what's done.
+function offlineWindow(isWaiting) {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    const calls = [];
+    const registration = {
+        'waiting': isWaiting ? {'postMessage': (message) => calls.push(['postMessage', message])} : null,
+        'installing': null,
+        'addEventListener': (type) => calls.push(['registration', type])
+    };
+    Object.defineProperty(window.navigator, 'serviceWorker', {'value': {
+        'controller': {},
+        'addEventListener': (type) => calls.push(['serviceWorker', type]),
+        'register': (url, options) => {
+            calls.push(['register', url, options]);
+            return Promise.resolve(registration);
+        }
+    }});
+    return [window, calls];
+}
+
+
+test('MarkdownUp, offline', async () => {
+    // The application's service worker is registered - there's no new version
+    const [window, calls] = offlineWindow(false);
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+    const app = new MarkdownUp(window, {'markdownText': 'Hello', 'offline': 'sw.js'});
+    await app.run();
+    assert.deepEqual(calls, [['register', 'sw.js', {'updateViaCache': 'none'}], ['registration', 'updatefound']]);
+    assert.equal(app.offlineUpdate, null);
+    assert.equal(menuItem(window, 'Update MarkdownUp'), undefined);
+    assert.equal(window.document.querySelector('.menu-button').className, 'menu-button');
+
+    // A new version of the application is installed - the menu button is marked, and the page isn't rendered again
+    const page = window.document.querySelector('p');
+    const update = () => calls.push(['update']);
+    app.offlineUpdated(update);
+    assert.equal(window.document.querySelector('.menu-button').className, 'menu-button menu-update');
+    assert.equal(window.document.querySelector('p'), page);
+    assert.equal(menuItem(window, 'Update MarkdownUp'), undefined);
+
+    // The menu, rendered again, has its update
+    assert.deepEqual(
+        deleteElementCallbacks((await app.main()).elements[0][0]),
+        [menuBurgerElements({'menu': true, 'update': true}), menuElements({'update': true})]
+    );
+    await app.render(true);
+    calls.length = 0;
+    menuItem(window, 'Update MarkdownUp').click();
+    assert.deepEqual(calls, [['update']]);
+});
+
+
+test('MarkdownUp, offline update waiting', async () => {
+    // A new version of the application is waiting as the page loads - the menu has its update, which the waiting
+    // version is told of
+    const [window, calls] = offlineWindow(true);
+    const app = new MarkdownUp(window, {'markdownText': 'Hello', 'offline': 'sw.js'});
+    await app.run();
+    assert.equal(window.document.querySelector('.menu-button').className, 'menu-button menu-update');
+    calls.length = 0;
+    app.menuSessionToggle('menu');
+    await flushPromises();
+    menuItem(window, 'Update MarkdownUp').click();
+    assert.deepEqual(calls, [['serviceWorker', 'controllerchange'], ['postMessage', 'update']]);
+});
+
+
+test('MarkdownUp, offline no menu', async () => {
+    // With no menu, there's no menu button to mark
+    const [window] = offlineWindow(true);
+    const app = new MarkdownUp(window, {'markdownText': 'Hello', 'menu': false, 'offline': 'sw.js'});
+    await app.run();
+    assert.notEqual(app.offlineUpdate, null);
+    assert.equal(window.document.querySelector('.menu-button'), null);
 });
