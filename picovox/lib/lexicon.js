@@ -285,7 +285,7 @@ function partWords(part) {
 export function dottedNumberWords(token) {
     const parts = token.split('.');
     const separator = parts.length === 4 && parts.every((part) => part.length <= 3 && Number(part) <= 255) ? 'dot' : 'point';
-    return parts.flatMap((part, index) => [...(index === 0 ? [] : [separator]), ...partWords(part)]);
+    return parts.flatMap((part) => [separator, ...partWords(part)]).slice(1);
 }
 
 
@@ -298,8 +298,7 @@ export function webWords(token) {
     const lower = token.toLowerCase();
     const possessive = lower.endsWith('\'s') ? '\'s' : '';
     const name = lower.slice(0, lower.length - possessive.length).replace(/^https?:\/\//, '').replace(/[?#].*$/, '').replace(/\/$/, '');
-    const parts = name.split(/([./@_:])/);
-    const runs = parts.flatMap((part) => (Object.hasOwn(webMarks, part) ? [webMarks[part]] : part.match(/[a-z]+|\d+/g) ?? []));
+    const runs = name.match(/[a-z]+|\d+|[./@_:]/g).map((run) => (Object.hasOwn(webMarks, run) ? webMarks[run] : run));
     const words = runs.flatMap((run) => (/^\d/.test(run) ? partWords(run) : (/[aeiouy]/.test(run) ? [run] : [...run])));
     return [...words.slice(0, -1), words.at(-1) + possessive];
 }
@@ -387,6 +386,7 @@ const phraseMarks = {'comma': ',', 'period': '.', 'question': '?', 'exclamation'
 // initial and a word in capitals)
 const digitsPattern = String.raw`(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)`;
 const meridiemPattern = String.raw`[ap]\.?m\.?(?![a-z])`;
+const phonePattern = String.raw`(?:(?:\+?1[- ])?(?:\(\d{3}\)[ \t]?|\d{3}-))?\d{3}-\d{4}`;
 const webTokens = [
     String.raw`https?:\/\/[a-z0-9][^\s<>"]*[a-z0-9\/]`,
     String.raw`[a-z0-9][a-z0-9._+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:'s)?(?![a-z0-9'])`,
@@ -402,7 +402,7 @@ const plainTokens = [
     String.raw`(?<![\d:.])\d{1,3}:\d(?![\d:])`,
     String.raw`[$£€](?:${digitsPattern}(?:\.\d+)?|\.\d+)(?:(?:[ \t\r\n]+(?:thousand|million|billion|trillion)|bn|[kmbt])(?![a-z]))?`,
     String.raw`(?<![\d/.])\d{1,2}\/(?:2|3|4|8|16|32|64)(?![\d/])`,
-    String.raw`(?<![\d-])(?:(?:\+?1[- ])?(?:\(\d{3}\)[ \t]?|\d{3}-))?\d{3}-\d{4}(?![\d-])`,
+    String.raw`(?<![\d-])${phonePattern}(?![\d%-])`,
     String.raw`(?<![\d.,\/-])\d+-\d+(?![\d\/-]|[.,]\d)%?(?![a-z])`,
     String.raw`(?<![\d.,])\d+x\d*(?![a-z0-9])`,
     String.raw`\d+(?:\.\d+){2,}`,
@@ -414,7 +414,7 @@ const plainTokens = [
 const tokenPattern = new RegExp([...webTokens, ...plainTokens].join('|'), 'gi');
 const plainTokenPattern = new RegExp(plainTokens.join('|'), 'gi');
 const webTokenPattern = new RegExp(`^(?:${webTokens.join('|')})$`, 'i');
-const phoneTokenPattern = /^(?:(?:\+?1[- ])?(?:\(\d{3}\)[ \t]?|\d{3}-))?\d{3}-\d{4}$/;
+const phoneTokenPattern = new RegExp(`^${phonePattern}$`);
 
 
 // The words before two numbers with a hyphen that make them a range ("pages 12-15" as twelve to fifteen, "from 9-5" -
@@ -477,17 +477,15 @@ function suffixedPhones(phones) {
 
 
 // A possessive's word - "gabe's" as "gabe" (a word of two letters or more; "polish's*" as "polish*" - a context item's
-// mark stays); null if it isn't one
+// mark stays); the item itself if it isn't one
 function possessiveWord(item) {
-    const [, word, mark] = item.match(/^(.*[a-z]{2})'s(\*?)$/) ?? [];
-    return word === undefined ? null : word + mark;
+    return item.replace(/^(.*[a-z]{2})'s(\*?)$/, '$1$2');
 }
 
 
-// A spelled word's phones - its letters' names, with the word's -s ("CEOs", "IBM's")
-function spelledPhones(pronounce, stem, suffix) {
-    const phones = [...stem].flatMap((letter) => pronounce(letterWords[letter] ?? letter));
-    return suffix ? suffixedPhones(phones) : phones;
+// A spelled word's phones - its letters' names
+function spelledPhones(pronounce, stem) {
+    return [...stem].flatMap((letter) => pronounce(letterWords[letter] ?? letter));
 }
 
 
@@ -543,6 +541,15 @@ export function textToPhrases(text) {
     // whether it is 1; and whether a unit's number is a fraction under 1 alone ("1/4 in." as one quarter of an inch)
     const isFraction = (index) => /^\d+\/\d+$/.test(tokens[index] ?? '');
     const isRangeWord = (index) => rangeBefore.has((tokens[index] ?? '').replace(/\.$/, ''));
+    const isRange = (index) => {
+        // (two numbers with a hyphen are a range between years, after a range's word, or in a rising pair with a
+        // percent sign or before a plural or a unit)
+        const [, low, high, percent] = tokens[index].match(/^(\d+)-(\d+)(%?)$/);
+        const next = (casedTokens[index + 1] ?? '').replace(/\.$/, '');
+        const isYears = /^[12]\d{3}$/.test(low) && (high.length === 2 || /^[12]\d{3}$/.test(high));
+        return isYears || isRangeWord(index - 1) || (Number(low) < Number(high) && (percent !== '' ||
+            Object.hasOwn(unitWords, next) || (rangeAfter.test(next.toLowerCase()) && !functionWords.has(next.toLowerCase()))));
+    };
     const isNumber = (index) => /^(?:\d[\d,]*(?:\.\d+)?|\.\d+|\d+-\d+)$/.test(tokens[index] ?? '') || isFraction(index);
     const numberIndex = (index) => (Object.hasOwn(unitPrefixes, casedTokens[index - 1] ?? '') ? index - 2 : index - 1);
     const afterNumber = (index) => isNumber(numberIndex(index));
@@ -559,7 +566,7 @@ export function textToPhrases(text) {
             const [first, second] = token.split(':');
             const isVerse = /^[A-Z][a-z]/.test(casedTokens[index - 1] ?? '');
             [...integerWords(first), ...(isVerse ? [] : ['to']), ...integerWords(second)].forEach(addWord);
-        } else if (phoneTokenPattern.test(token) && !(token.length === 8 && isRangeWord(index - 1))) {
+        } else if (phoneTokenPattern.test(token) && !(token.length === 8 && isRange(index))) {
             for (const [groupIndex, group] of phoneWords(token).entries()) {
                 if (groupIndex !== 0) {
                     endPhrase('comma');
@@ -567,14 +574,9 @@ export function textToPhrases(text) {
                 group.forEach(addWord);
             }
         } else if (/^\d+-\d/.test(token)) {
-            // (two numbers with a hyphen - a range's "to" between years, after a range's word, or in a rising pair
-            // with a percent sign or before a plural or a unit; else a score's numbers)
-            const [, low, high, percent] = token.match(/^(\d+)-(\d+)(%?)$/);
-            const next = (casedTokens[index + 1] ?? '').replace(/\.$/, '');
-            const isYears = /^[12]\d{3}$/.test(low) && (high.length === 2 || /^[12]\d{3}$/.test(high));
-            const isRange = isYears || isRangeWord(index - 1) || (Number(low) < Number(high) && (percent !== '' ||
-                Object.hasOwn(unitWords, next) || (rangeAfter.test(next.toLowerCase()) && !functionWords.has(next.toLowerCase()))));
-            [...numberTokenWords(low), ...(isRange ? ['to'] : []), ...numberTokenWords(high + percent)].forEach(addWord);
+            // (two numbers with a hyphen - a range's "to" between them, else a score's numbers)
+            const [low, high] = token.split('-');
+            [...numberTokenWords(low), ...(isRange(index) ? ['to'] : []), ...numberTokenWords(high)].forEach(addWord);
         } else if (/^\d+x/.test(token)) {
             // (a number of times - "3x faster" as three times faster - or a size - "2x4" as two by four)
             const [first, second] = token.split('x');
@@ -599,7 +601,8 @@ export function textToPhrases(text) {
             meridiemWords[token[0]].forEach(addWord);
         } else if (/^(?:(?:[a-z]\.)+[a-z]|ph\.?d)\.?$/.test(token)) {
             const letters = token.replace(/\./g, '');
-            (dottedWords[letters] ?? [...letters].map((letter) => letterWords[letter] ?? letter)).forEach(addWord);
+            const spelled = [...letters].map((letter) => letterWords[letter] ?? letter);
+            (Object.hasOwn(dottedWords, letters) ? dottedWords[letters] : spelled).forEach(addWord);
         } else if (token.startsWith('°')) {
             addWord(isOne(index) ? 'degree' : 'degrees');
             if (token.length > 1) {
@@ -718,18 +721,19 @@ export function textToPhrases(text) {
             words = [];
             continue;
         }
-        // (a possessive is its word, in the reading its context chooses, with its -s)
+        // (a possessive is its word, in the reading its context chooses, with its -s - a spelled word's -s too: "CEOs",
+        // "IBM's")
         const stem = capitals.get(index);
         const spelled = Boolean(stem) && pronounce.spelled?.(stem, besideCapitals.has(index)) === true;
-        const word = possessiveWord(item) ?? item;
+        const word = spelled ? stem : possessiveWord(item);
         let reading = 0;
         if (!spelled && pronounce.ambiguous?.(word)) {
             const wordContext = word === item ? context
                 : [...context.slice(0, index), possessiveWord(context[index]), ...context.slice(index + 1)];
             reading = pronounce.chooseReading(wordContext, index);
         }
-        const plainPhones = spelled ? spelledPhones(pronounce, stem, item !== stem) : pronounce(word, reading);
-        const wordPhones = word === item || spelled ? plainPhones : suffixedPhones(plainPhones);
+        const plainPhones = spelled ? spelledPhones(pronounce, stem) : pronounce(word, reading);
+        const wordPhones = word === item ? plainPhones : suffixedPhones(plainPhones);
         const phones = wordPhones.map((phone) => {
             const match = phone.match(/^([A-Z]+)(\d)?$/);
             return {'ph': match[1], 'stress': match[2] === undefined ? null : Number(match[2])};
