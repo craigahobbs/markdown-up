@@ -1,5 +1,33 @@
 # Changelog
 
+## 5.4.5 (2026-12-17)
+
+- [a4091b5](https://github.com/craigahobbs/markdown-up/commit/a4091b5) - The menu's "Close file" \(below "Files", while a file opened or pasted is shown\) shows the application's page again - the file stays in the files view
+
+- [dfd4205](https://github.com/craigahobbs/markdown-up/commit/dfd4205) - The MarkdownUp application's page shows its own landing page \(static/index.md\) - how to view a Markdown file with the menu, and how to use it offline - and the README is the package's documentation again, with a pointer to the application and a section on the files and offline options
+
+- [f2d4117](https://github.com/craigahobbs/markdown-up/commit/f2d4117) - The offline option - the application's page stores its files with a service worker, so it runs offline and installs as an application \(the page's manifest\), and when a new version is installed, the menu button is marked and the menu's "Update MarkdownUp" reloads the page to it
+
+- [af6e553](https://github.com/craigahobbs/markdown-up/commit/af6e553) - The files option - the menu's "Open file…" \(or a text file dropped on the window\) and "Paste" show a Markdown file from the user's computer or the clipboard, and "Files" lists the last 50 \(their text is stored in the browser\) to show again or delete; the application's page turns it on
+
+- [734d644](https://github.com/craigahobbs/markdown-up/commit/734d644) - The menu's "Contents" shows for a page with any section \(it was two or more\) - the contents drawer already opened for a page with one
+
+- [e3df399](https://github.com/craigahobbs/markdown-up/commit/e3df399) - The MarkdownUp application icon - a viewer window showing an M, in the application's blue - and the HTML stubs \(the application's and the README's\) link it, with its PNG fallbacks \(make icons renders them\)
+
+- [8b5b574](https://github.com/craigahobbs/markdown-up/commit/8b5b574) - The voiceTrace option shows the voice trace \(it was shown in debug behavior\) - the trace is saved as it's shown, so a page that's reloaded has its earlier events, and it has a clear button
+
+- [4a80a7c](https://github.com/craigahobbs/markdown-up/commit/4a80a7c) - The lock screen's seek backward and forward are the previous and next sentence, as picoshelf's are; and a play while the playback plays starts an audio output that the browser paused with no word to the page \(an iPhone, for a call or another app's audio\)
+
+- [00b15e1](https://github.com/craigahobbs/markdown-up/commit/00b15e1) - The voice trace - debug behavior shows the last events of the voice playback and its audio output \(with the page's visibility, the media controls' actions, and the builds of the application's files as the browser has them\), for diagnosing what a browser does with the playback where there are no developer tools \(an iPhone's lock screen\)
+
+- [42eefc1](https://github.com/craigahobbs/markdown-up/commit/42eefc1) - The menu's "Read aloud" brings the highlighted sentence into the window from the page's start too \(it was left where it was scrolled\)
+
+- [ec1c562](https://github.com/craigahobbs/markdown-up/commit/ec1c562) - Closing the read aloud playback bar forgets the page's place - it's read from its start next time \(pause keeps the place, and the paused bar is shown again where you left off\)
+
+- [6e41bc1](https://github.com/craigahobbs/markdown-up/commit/6e41bc1) - Revert the iPhone read aloud fixes - with them, the audio stopped when the screen locked
+
+- [de36fca](https://github.com/craigahobbs/markdown-up/commit/de36fca) - iPhone read aloud fixes - the lock screen's seek backward and forward are the previous and next sentence; a play after a pause creates the audio output again \(its stream may stop, with nothing to say so, while the screen is locked\), continuing from the sentence's start; and the playback's audio waits for the media element to play \(a short title was lost\)
+
 ## 5.4.4 (2026-12-16)
 
 - [07b7fe6](https://github.com/craigahobbs/markdown-up/commit/07b7fe6) - A page shown with the read aloud playback bar paused at its saved place scrolls to the highlighted sentence there, as play does \(rather than to the URL's header ID\)
