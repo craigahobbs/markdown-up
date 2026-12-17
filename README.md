@@ -123,9 +123,12 @@ const app = new MarkdownUp(window, {'files': true});
 
 MarkdownUp keeps a copy of the last 50 files (in the browser's storage), so a file you've changed
 since you opened it shows its old text - open it again to show the new text (it replaces the copy
-with the same file name). Markdown you paste replaces the pasted Markdown with the same title. A
-file's relative links and images don't work, since its folder isn't on the page's server. Like a
-resource's, a file's scripts run with the page's origin access.
+with the same file name and title). Files that share a name, like each folder's "README.md", are
+kept apart by their titles - the browser doesn't tell a page a file's folder, so two files with the
+same name and the same title are one file to MarkdownUp, and the one opened last is the one kept.
+Markdown you paste replaces the pasted Markdown with the same title. A file's relative links and
+images don't work, since its folder isn't on the page's server. Like a resource's, a file's scripts
+run with the page's origin access.
 
 The "offline" option is the URL of a service worker that stores the application's files, so that the
 page runs offline. It's how the MarkdownUp application's page works - its service worker and the list
