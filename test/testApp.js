@@ -5093,6 +5093,30 @@ test('MarkdownUp.main, files view', async () => {
 });
 
 
+test('MarkdownUp, files same name', async () => {
+    const [window, app] = await filesApp();
+    const files = () => JSON.parse(window.localStorage.getItem('MarkdownUpFiles')).map(({name, title = null}) => [name, title]);
+
+    // Files with the same name and their own titles are each a file - one folder's "README.md", and another's
+    await app.fileAdd('README.md', '# Project A\n\nA text');
+    await app.fileAdd('README.md', '# Project B\n\nB text');
+    await app.fileAdd('README.md', 'No title');
+    await flushPromises();
+    assert.deepEqual(files(), [['README.md', null], ['README.md', 'Project B'], ['README.md', 'Project A']]);
+    assert.equal(window.indexedDB.stores.files.size, 3);
+
+    // A file opened again, changed, replaces the file with its name and title - it's the most recent
+    await app.fileAdd('README.md', '# Project A\n\nA new text');
+    await app.fileAdd('README.md', 'Still no title');
+    await flushPromises();
+    assert.deepEqual(files(), [['README.md', null], ['README.md', 'Project A'], ['README.md', 'Project B']]);
+    assert.deepEqual(
+        Array.from(window.indexedDB.stores.files.values()).sort(),
+        ['# Project A\n\nA new text', '# Project B\n\nB text', 'Still no title']
+    );
+});
+
+
 test('MarkdownUp, files menu', async () => {
     const [window, app] = await filesApp();
     const menuLabels = () => Array.from(window.document.querySelectorAll('.menu-label')).map((element) => element.textContent);
