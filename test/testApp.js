@@ -2983,6 +2983,9 @@ Goodbye.
     window.scrollBy = (options) => {
         scrolls.push(options);
     };
+    window.scrollTo = (...args) => {
+        scrolls.push(args);
+    };
     window.matchMedia = () => ({'matches': false});
     let rectTop = 0;
     window.Range.prototype.getBoundingClientRect = () => ({'top': rectTop, 'bottom': rectTop + 20});
@@ -3022,21 +3025,22 @@ Goodbye.
     assert.equal(app.voice.playback.position, 2);
     assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}]);
 
-    // Rewind - the page has no place
+    // Rewind - the page has no place, and it's scrolled to its top
     app.voiceMoved(app.voice.rewind());
     assert.deepEqual(places(), []);
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}, [0, 0]]);
 
     // Read the page aloud from the start - the page scrolls to the title, as it's scrolled away from it
     app.voice.close();
     await readAloud();
     assert.equal(app.voice.playback.position, 0);
-    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}, {'top': 508, 'behavior': 'smooth'}]);
+    assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'smooth'}, [0, 0], {'top': 508, 'behavior': 'smooth'}]);
 
     // The page isn't scrolled to the title if it's in the window
     app.voice.close();
     rectTop = 100;
     await readAloud();
-    assert.equal(scrolls.length, 2);
+    assert.equal(scrolls.length, 3);
 
     // The other pages' places are kept, most recent first - at most 50 of them
     window.localStorage.setItem(
