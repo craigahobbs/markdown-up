@@ -166,8 +166,24 @@ const app = new MarkdownUp(window, {'readAloud': true, 'voice': 'robert'});
 The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
 media keys, a headset's buttons - are the playback's: play and pause, the previous and next track
-(skip back and forward by section), and the position (an estimate of the playback's time). They show
-the section being read and the page's title.
+(skip back and forward by section), seek backward and forward (the previous and next sentence), and
+the position (an estimate of the playback's time). They show the section being read and the page's
+title.
+
+On an iPhone or iPad, a playback that's been paused for more than about ten seconds with the screen
+locked starts playing again when the device is unlocked, not when the lock screen's play is pressed -
+iOS suspends the paused page. In a Safari private tab, the playback pauses when the screen locks, and
+the lock screen has no media controls.
+
+To diagnose what a browser does with the playback where there are no developer tools (a phone's lock
+screen, say), set the application's "voiceTrace" option. The voice trace shows the last events of the
+voice playback and its audio (and the page's visibility and the media controls' actions), most recent
+first, beginning with the builds of the application's files as the browser has them. Its "Copy" button
+copies it, and it's kept as the page is reloaded, until its "Clear" button is clicked.
+
+~~~ javascript
+const app = new MarkdownUp(window, {'voiceTrace': true});
+~~~
 
 MarkdownUp applications read their own Markdown text aloud with the `voiceSpeak`, `voiceSetText`,
 `voiceState`, and `voiceClose` functions. An application positions the voice playback bar by
@@ -186,12 +202,6 @@ Debug mode logs the script runtime duration and runs the BareScript linter, whic
 code analysis on your code and reports warnings for any issues found.
 
 To turn on debug mode, click "Debug" in the MarkdownUp menu in the upper-right of the page.
-
-Debug mode also shows the voice trace, once a page is read aloud - the last events of the voice playback
-and its audio (and the page's visibility and the operating system's media controls), most recent first,
-for diagnosing what a browser does with the playback where there are no developer tools (a phone's lock
-screen, say). The trace begins with the builds of the application's files as the browser has them, and
-its "Copy" button copies it.
 
 
 ## Development

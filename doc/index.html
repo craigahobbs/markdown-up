@@ -174,8 +174,20 @@ playback bar overrides it.</p>
 <p>The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
 media keys, a headset's buttons - are the playback's: play and pause, the previous and next track
-(skip back and forward by section), and the position (an estimate of the playback's time). They show
-the section being read and the page's title.</p>
+(skip back and forward by section), seek backward and forward (the previous and next sentence), and
+the position (an estimate of the playback's time). They show the section being read and the page's
+title.</p>
+<p>On an iPhone or iPad, a playback that's been paused for more than about ten seconds with the screen
+locked starts playing again when the device is unlocked, not when the lock screen's play is pressed -
+iOS suspends the paused page. In a Safari private tab, the playback pauses when the screen locks, and
+the lock screen has no media controls.</p>
+<p>To diagnose what a browser does with the playback where there are no developer tools (a phone's lock
+screen, say), set the application's &quot;voiceTrace&quot; option. The voice trace shows the last events of the
+voice playback and its audio (and the page's visibility and the media controls' actions), most recent
+first, beginning with the builds of the application's files as the browser has them. Its &quot;Copy&quot; button
+copies it, and it's kept as the page is reloaded, until its &quot;Clear&quot; button is clicked.</p>
+<pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'voiceTrace': true});
+</code></pre>
 <p>MarkdownUp applications read their own Markdown text aloud with the <code>voiceSpeak</code>, <code>voiceSetText</code>,
 <code>voiceState</code>, and <code>voiceClose</code> functions. An application positions the voice playback bar by
 rendering an element with the ID &quot;markdownUpVoice&quot; - the bar is rendered in that element. An
@@ -188,11 +200,6 @@ browser has let the page's audio start (it may not until the user interacts with
 <p>Debug mode logs the script runtime duration and runs the BareScript linter, which performs static
 code analysis on your code and reports warnings for any issues found.</p>
 <p>To turn on debug mode, click &quot;Debug&quot; in the MarkdownUp menu in the upper-right of the page.</p>
-<p>Debug mode also shows the voice trace, once a page is read aloud - the last events of the voice playback
-and its audio (and the page's visibility and the operating system's media controls), most recent first,
-for diagnosing what a browser does with the playback where there are no developer tools (a phone's lock
-screen, say). The trace begins with the builds of the application's files as the browser has them, and
-its &quot;Copy&quot; button copies it.</p>
 <h2>Development</h2>
 <p>This package is developed using <a href="https://github.com/craigahobbs/javascript-build#readme">javascript-build</a>.</p></article>
     </section>

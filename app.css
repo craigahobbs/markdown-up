@@ -384,7 +384,7 @@ button.menu-item:hover, a.menu-item:hover {
 }
 
 
-/* Voice trace (debug behavior) - the voice playback's and its audio output's last events */
+/* Voice trace (the "voiceTrace" option) - the voice playback's and its audio output's last events */
 .voice-trace {
     position: fixed;
     top: 8px;
@@ -405,12 +405,15 @@ button.menu-item:hover, a.menu-item:hover {
 }
 .voice-trace-header {
     display: flex;
-    justify-content: space-between;
     align-items: center;
+    gap: 6px;
     margin-bottom: 4px;
     font-weight: bold;
 }
-.voice-trace-copy {
+.voice-trace-header > span {
+    flex: 1;
+}
+.voice-trace-button {
     font: inherit;
 }
 .voice-trace-events {
