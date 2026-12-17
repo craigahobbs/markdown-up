@@ -17,12 +17,13 @@
     </head>
     <script type="module">
         import {MarkdownUp} from './lib/appImports.js';
-        // The application runs offline (its service worker stores its files) - except on "localhost", where the next
-        // site served would be answered by it
+        // The application's page is its landing page ("index.md"). It runs offline (its service worker stores its files) -
+        // except on "localhost", where the next site served would be answered by it.
         const app = new MarkdownUp(window, {
             'files': true,
             'hashURL': 'any',
-            'offline': window.location.hostname === 'localhost' ? null : 'sw.js'
+            'offline': window.location.hostname === 'localhost' ? null : 'sw.js',
+            'url': 'index.md'
         });
         app.run();
     </script>

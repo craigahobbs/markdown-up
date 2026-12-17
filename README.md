@@ -6,6 +6,9 @@
 
 MarkdownUp is a Markdown viewer. This is the MarkdownUp frontend application.
 
+To view a Markdown file, open the [MarkdownUp application](https://craigahobbs.github.io/markdown-up/)
+and click its menu button (☰) at the top right - there's nothing to install, and it works offline.
+
 
 ## Links
 
@@ -103,14 +106,16 @@ const app = new MarkdownUp(window, {'hashURL': 'none'});
 ~~~
 
 
-## Files
+## The Files and Offline Options
 
-With the application's "files" option, MarkdownUp shows Markdown files from your computer - files
-that aren't on the page's server (for example, a file in another folder while the MarkdownUp backend
-application serves your project). Click "Open file…" in the MarkdownUp menu and pick a file, or drop
-a file on the window. Click "Paste" to show the Markdown text on the clipboard (on an https or
-localhost page - the browser may ask first). Click "Files" in the menu to see the files you've
-opened, most recent first - click one to show it again, or delete it.
+The MarkdownUp application's own page sets two options that a page you host doesn't have unless you
+set them.
+
+With the "files" option, the menu has "Open file…", "Paste", and "Files", and a file dropped on the
+window is opened - MarkdownUp shows Markdown files from the user's computer, files that aren't on
+the page's server (for example, a file in another folder while the MarkdownUp backend application
+serves your project). "Paste" is in the menu on an https or localhost page, where the browser lets a
+page read the clipboard.
 
 ~~~ javascript
 const app = new MarkdownUp(window, {'files': true});
@@ -121,6 +126,15 @@ since you opened it shows its old text - open it again to show the new text (it 
 with the same file name). Markdown you paste replaces the pasted Markdown with the same title. A
 file's relative links and images don't work, since its folder isn't on the page's server. Like a
 resource's, a file's scripts run with the page's origin access.
+
+The "offline" option is the URL of a service worker that stores the application's files, so that the
+page runs offline. It's how the MarkdownUp application's page works - its service worker and the list
+of its files are part of that page's site (see "static/sw.js" in the source code), not of the
+application stub above, so a page you host from the stub doesn't run offline.
+
+~~~ javascript
+const app = new MarkdownUp(window, {'offline': 'sw.js'});
+~~~
 
 
 ## MarkdownUp Applications
