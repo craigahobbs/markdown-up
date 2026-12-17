@@ -5101,18 +5101,23 @@ test('MarkdownUp, files same name', async () => {
     const [window, app] = await filesApp();
     const files = () => JSON.parse(window.localStorage.getItem('MarkdownUpFiles')).map(({name, title = null}) => [name, title]);
 
+    // Open a file, and wait for it to be shown - a file shown after the next is opened is read again, and moved to the
+    // front
+    const fileOpen = async (text) => {
+        await app.fileAdd('README.md', text);
+        await flushPromises();
+    };
+
     // Files with the same name and their own titles are each a file - one folder's "README.md", and another's
-    await app.fileAdd('README.md', '# Project A\n\nA text');
-    await app.fileAdd('README.md', '# Project B\n\nB text');
-    await app.fileAdd('README.md', 'No title');
-    await flushPromises();
+    await fileOpen('# Project A\n\nA text');
+    await fileOpen('# Project B\n\nB text');
+    await fileOpen('No title');
     assert.deepEqual(files(), [['README.md', null], ['README.md', 'Project B'], ['README.md', 'Project A']]);
     assert.equal(window.indexedDB.stores.files.size, 3);
 
     // A file opened again, changed, replaces the file with its name and title - it's the most recent
-    await app.fileAdd('README.md', '# Project A\n\nA new text');
-    await app.fileAdd('README.md', 'Still no title');
-    await flushPromises();
+    await fileOpen('# Project A\n\nA new text');
+    await fileOpen('Still no title');
     assert.deepEqual(files(), [['README.md', null], ['README.md', 'Project A'], ['README.md', 'Project B']]);
     assert.deepEqual(
         Array.from(window.indexedDB.stores.files.values()).sort(),
