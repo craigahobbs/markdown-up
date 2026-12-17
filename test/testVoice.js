@@ -902,6 +902,20 @@ test('MarkdownUpVoice, trace', async () => {
     }
     assert.equal(voice.traceEvents.length, 300);
     assert.deepEqual(events().slice(0, 2), ['event 0', 'event 1']);
+
+    // Restored events are before the trace's events
+    voice.traceRestore([{'time': 1, 'event': 'restored 0'}, {'time': 2, 'event': 'restored 1'}]);
+    assert.equal(voice.traceEvents.length, 300);
+    assert.deepEqual(events().slice(0, 2), ['event 0', 'event 1']);
+    voice.traceEvents = voice.traceEvents.slice(-2);
+    voice.traceRestore([{'time': 1, 'event': 'restored 0'}, {'time': 2, 'event': 'restored 1'}]);
+    assert.deepEqual(events(), ['restored 0', 'restored 1', 'event 298', 'event 299']);
+
+    // Clear the trace
+    traceCount = 0;
+    voice.traceClear();
+    assert.deepEqual(events(), []);
+    assert.equal(traceCount, 1);
     await flushTasks();
 });
 

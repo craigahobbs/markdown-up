@@ -3255,7 +3255,6 @@ test('MarkdownUp, page directory state, media controls stop', async () => {
 test('MarkdownUp, voice trace', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
-    window.sessionStorage.setItem('MarkdownUp', '{"debug": 1}');
     const mediaSession = new MockMediaSession();
     Object.defineProperty(window.navigator, 'mediaSession', {'value': mediaSession});
     window.MediaMetadata = MockMediaMetadata;
@@ -3274,25 +3273,38 @@ test('MarkdownUp, voice trace', async () => {
             return isCopy ? Promise.resolve() : Promise.reject(new Error('Not allowed'));
         }
     }});
-    const [app] = testVoiceApp(window, {'markdownText': '# The Title\n\nHello there.'});
+    const [app] = testVoiceApp(window, {'markdownText': '# The Title\n\nHello there.', 'voiceTrace': true});
     const trace = () => window.document.getElementById('markdownUpVoiceTrace');
+    const traceButton = (label) => (
+        Array.from(trace().querySelectorAll('.voice-trace-button')).find((button) => button.textContent === label)
+    );
     const traceLines = () => trace().querySelector('.voice-trace-events').textContent.split('\n');
 
-    // A trace event before the page is rendered - there's no trace element yet
-    app.voice.trace('before render');
-    assert.equal(trace(), null);
+    // The trace's events - but for the window's own page show event, whenever it is
+    const traceEvents = () => traceLines().map((line) => line.slice(13)).filter((event) => event !== 'page pageshow');
 
-    // Debug behavior shows the voice trace, most recent first - with the builds of the application's files
-    await app.render();
+    // The voice trace is shown, most recent first - with the builds of the application's files
+    assert.equal(trace(), null);
+    app.voice.trace('before render');
     assert.equal(trace(), window.document.body.firstChild);
     assert.equal(trace().querySelector('.voice-trace-header span').textContent, 'Voice trace');
     assert.match(traceLines().at(-1), /^\d\d:\d\d:\d\d\.\d{3} before render$/);
     await flushTasks();
     assert.deepEqual(fetches, [['app.js', {'cache': 'force-cache'}], ['voice.js', {'cache': 'force-cache'}]]);
-
-    // The trace's events - but for the window's own page show event, whenever it is
-    const traceEvents = () => traceLines().map((line) => line.slice(13)).filter((event) => event !== 'page pageshow');
     assert.deepEqual(traceEvents(), ['build voice.js: unknown', 'build app.js: Last-Modified of app.js', 'before render']);
+
+    // The trace is saved as it's shown
+    const traceSaved = () => JSON.parse(window.localStorage.getItem('MarkdownUpVoiceTrace'));
+    assert.deepEqual(
+        traceSaved().map(({event}) => event).filter((event) => event !== 'page pageshow'),
+        ['before render', 'build app.js: Last-Modified of app.js', 'build voice.js: unknown']
+    );
+
+    // A page render leaves the trace in place - without the voice playback bar, and with it
+    const traceElement = trace();
+    await app.render();
+    assert.equal(trace(), traceElement);
+    assert.notEqual(window.document.querySelector('h1'), null);
 
     // The page's being shown and hidden, its visibility, and the media controls' actions are traced, with the voice
     // playback's events
@@ -3314,30 +3326,63 @@ test('MarkdownUp, voice trace', async () => {
         'output pause'
     ]);
     assert.equal(fetches.length, 2);
+    await app.render(true);
+    assert.equal(trace(), traceElement);
 
     // The copy button copies the trace, in order
-    trace().querySelector('.voice-trace-copy').click();
+    traceButton('Copy').click();
     assert.deepEqual(copies[0].split('\n'), traceLines().reverse());
     isCopy = false;
-    trace().querySelector('.voice-trace-copy').click();
+    traceButton('Copy').click();
     assert.equal(copies.length, 2);
     await flushTasks();
 
-    // A page render leaves the trace in place - with the voice playback bar, and without it
-    const traceElement = trace();
-    await app.render(true);
+    // The clear button clears the trace
+    traceButton('Clear').click();
     assert.equal(trace(), traceElement);
+    assert.deepEqual(traceLines(), ['']);
+    assert.deepEqual(traceSaved(), []);
     app.voice.close();
-    await app.render(true);
-    assert.equal(trace(), traceElement);
-    assert.notEqual(window.document.querySelector('h1'), null);
-
-    // The trace is hidden without debug behavior
-    app.menuSessionToggle('debug');
+    assert.deepEqual(traceEvents(), ['output pause', 'close']);
     await flushTasks();
-    assert.equal(trace(), null);
+});
+
+
+test('MarkdownUp, voice trace restore', async () => {
+    const traceLines = (window) => (
+        window.document.querySelector('.voice-trace-events').textContent.split('\n').map((line) => line.slice(13)).
+            filter((event) => event !== 'page pageshow')
+    );
+
+    // A page that's reloaded has the trace's saved events - they're before its events
+    let {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.fetch = () => Promise.reject(new Error('Failed to fetch'));
+    window.localStorage.setItem('MarkdownUpVoiceTrace', '[{"time": 1000, "event": "play"}, {"time": 2000, "event": "page hidden"}]');
+    let [app] = testVoiceApp(window, {'markdownText': 'Hello.', 'voiceTrace': true});
+    await app.render();
+    await flushTasks();
+    assert.deepEqual(traceLines(window), ['build voice.js: unknown', 'build app.js: unknown', 'page hidden', 'play']);
+    assert.equal(window.document.querySelector('.voice-trace-events').textContent.split('\n').at(-1), '00:00:01.000 play');
+
+    // Invalid saved events are ignored
+    ({window} = new JSDOM('', {'url': jsdomURL}));
+    window.location.hash = '#';
+    window.fetch = () => Promise.reject(new Error('Failed to fetch'));
+    window.localStorage.setItem('MarkdownUpVoiceTrace', '[{"time": "soon"}]');
+    [app] = testVoiceApp(window, {'markdownText': 'Hello.', 'voiceTrace': true});
+    await app.render();
+    await flushTasks();
+    assert.deepEqual(traceLines(window), ['build voice.js: unknown', 'build app.js: unknown']);
+
+    // Without the option, there's no voice trace
+    ({window} = new JSDOM('', {'url': jsdomURL}));
+    window.location.hash = '#';
+    [app] = testVoiceApp(window, {'markdownText': 'Hello.'});
+    await app.render();
     app.voice.trace('event');
-    assert.equal(trace(), null);
+    assert.equal(window.document.getElementById('markdownUpVoiceTrace'), null);
+    assert.equal(window.localStorage.getItem('MarkdownUpVoiceTrace'), null);
 });
 
 
