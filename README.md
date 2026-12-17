@@ -166,8 +166,14 @@ const app = new MarkdownUp(window, {'readAloud': true, 'voice': 'robert'});
 The page read aloud plays as the browser's media, so it plays on while the page is in the background
 or the screen is locked, and the operating system's media controls - the lock screen's, the keyboard's
 media keys, a headset's buttons - are the playback's: play and pause, the previous and next track
-(skip back and forward by section), and the position (an estimate of the playback's time). They show
-the section being read and the page's title.
+(skip back and forward by section), seek backward and forward (the previous and next sentence), and
+the position (an estimate of the playback's time). They show the section being read and the page's
+title.
+
+On an iPhone or iPad, a playback that's been paused for more than about ten seconds with the screen
+locked starts playing again when the device is unlocked, not when the lock screen's play is pressed -
+iOS suspends the paused page. In a Safari private tab, the playback pauses when the screen locks, and
+the lock screen has no media controls.
 
 MarkdownUp applications read their own Markdown text aloud with the `voiceSpeak`, `voiceSetText`,
 `voiceState`, and `voiceClose` functions. An application positions the voice playback bar by

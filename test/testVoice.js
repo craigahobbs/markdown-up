@@ -1064,6 +1064,41 @@ test('MarkdownUpVoice, audio output broken, iPhone', async () => {
 });
 
 
+test('MarkdownUpVoice, play while the audio output is paused', async () => {
+    const {voice, picovox, changes} = testVoice();
+    voice.speak([{'text': 'One. Two.', 'section': false}], true, null);
+    await flushTasks();
+    const {audioContext, mediaElement} = voice;
+    const changeCount = changes.length;
+
+    // Play while the playback plays does nothing
+    voice.play();
+    assert.deepEqual(mediaElement.calls, ['play']);
+
+    // The browser pauses the media element, with no word to the page - play (the media controls') starts it again
+    mediaElement.paused = true;
+    voice.play();
+    assert.equal(voice.audioContext, audioContext);
+    assert.deepEqual(mediaElement.calls, ['play', 'play']);
+    assert.deepEqual(audioContext.calls, ['resume', 'resume']);
+    assert.equal(voice.traceEvents.at(-2).event, 'play (output paused)');
+    assert.deepEqual(voice.state(), {'key': null, 'playing': true});
+
+    // The browser interrupts the audio context too - the audio output is created again, from the sentence playing
+    mediaElement.paused = true;
+    audioContext.state = 'interrupted';
+    audioContext.currentTime = 1.5;
+    voice.play();
+    assert.notEqual(voice.audioContext, audioContext);
+    assert.equal(voice.playback.run.position, 1);
+    assert.equal(changes.length, changeCount);
+    await flushTasks();
+    assert.deepEqual(picovox.calls.map(([text]) => text), ['One.', 'Two.', 'Two.']);
+    voice.close();
+    await flushTasks();
+});
+
+
 test('MarkdownUpVoice, audio context interrupted', async () => {
     const {voice} = testVoice();
     voice.speak([{'text': 'One.', 'section': false}], true, null);
