@@ -423,9 +423,78 @@ button.menu-item:hover, a.menu-item:hover {
 }
 
 
-/* Menu, voice playback bar, and contents drawer keyboard focus */
+/* Files view */
+.files-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 0.8em;
+}
+.files {
+    max-width: 40em;
+    margin-left: -8px;
+    list-style: none;
+}
+.files-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border-radius: 6px;
+}
+.files-item:hover {
+    background: var(--markdown-up-menu-hover);
+}
+.files-link {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.75em;
+    min-width: 0;
+    padding: 6px 8px;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+.files-name {
+    color: var(--barescript-color-foreground);
+    font-size: 0.85em;
+    opacity: 0.7;
+}
+.files-delete {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+}
+.files-delete:hover {
+    background: var(--markdown-up-menu-hover);
+}
+.files-button {
+    padding: 6px 14px;
+    border: 1px solid var(--barescript-color-border);
+    border-radius: 6px;
+    background: var(--markdown-up-menu-background);
+    color: var(--barescript-color-foreground);
+    font: inherit;
+    cursor: pointer;
+}
+.files-button:hover {
+    background: var(--markdown-up-menu-hover);
+}
+
+
+/* Menu, voice playback bar, contents drawer, and files view keyboard focus */
 .menu-button:focus-visible, .menu-item:focus-visible, .menu-step:focus-visible, .voice-button:focus-visible,
-.voice-text:focus-visible, .contents-close:focus-visible, .contents-link:focus-visible, .contents-read:focus-visible {
+.voice-text:focus-visible, .contents-close:focus-visible, .contents-link:focus-visible, .contents-read:focus-visible,
+.files-link:focus-visible, .files-delete:focus-visible, .files-button:focus-visible {
     outline: 2px solid var(--barescript-color-link);
     outline-offset: 1px;
 }

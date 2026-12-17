@@ -10,6 +10,7 @@ import {} from 'bare-script/lib/options.js';
 import {MockMediaMetadata, MockMediaSession, flushTasks, mockPicovox, mockVoiceWindow} from './voiceMock.js';
 import {JSDOM} from 'jsdom/lib/api.js';
 import {MarkdownUp} from '../lib/app.js';
+import {MockIndexedDB} from './fileStoreMock.js';
 import {strict as assert} from 'node:assert';
 import test from 'node:test';
 import {voiceElementsParagraphs} from '../lib/voice.js';
@@ -55,8 +56,8 @@ function menuBurgerElements({menu = false} = {}) {
 
 // Helper function to create the menu elements
 function menuElements({
-    contents = null, darkMode = false, debug = false, fontSize = 12, fontSizeDown = true, fontSizeUp = true,
-    helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, viewMarkdown = false
+    contents = null, darkMode = false, debug = false, files = null, fontSize = 12, fontSizeDown = true, fontSizeUp = true,
+    helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, paste = false, readAloud = true, viewMarkdown = false
 } = {}) {
     const itemElements = (label, path, checked = null) => ({
         'html': 'button',
@@ -98,11 +99,19 @@ function menuElements({
             'html': 'div',
             'attr': {'class': 'menu', 'role': 'menu'},
             'elem': [
-                itemElements('Read aloud', 'M3,9 L7,9 L12,5 L12,19 L7,15 L3,15 Z M16,9 A4,4,0,0,1,16,15 M18.5,6 A8,8,0,0,1,18.5,18'),
-                contents === null ? null : itemElements(
-                    'Contents', 'M3,5 L5,5 M8,5 L21,5 M7,12 L9,12 M12,12 L21,12 M7,19 L9,19 M12,19 L21,19', contents
-                ),
-                separatorElements,
+                !readAloud ? null : [
+                    itemElements('Read aloud', 'M3,9 L7,9 L12,5 L12,19 L7,15 L3,15 Z M16,9 A4,4,0,0,1,16,15 M18.5,6 A8,8,0,0,1,18.5,18'),
+                    contents === null ? null : itemElements(
+                        'Contents', 'M3,5 L5,5 M8,5 L21,5 M7,12 L9,12 M12,12 L21,12 M7,19 L9,19 M12,19 L21,19', contents
+                    ),
+                    separatorElements
+                ],
+                files === null ? null : [
+                    itemElements('Open file…', 'M3,5 L9,5 L11,8 L21,8 L21,19 L3,19 Z'),
+                    paste ? itemElements('Paste', 'M9,4 L5,4 L5,21 L19,21 L19,4 L15,4 M9,2 L15,2 L15,6 L9,6 Z') : null,
+                    itemElements('Files', 'M8,6 L8,3 L20,3 L20,17 L16,17 M4,7 L16,7 L16,21 L4,21 Z', files),
+                    separatorElements
+                ],
                 itemElements('Dark mode', 'M16,3 A10,10,0,1,1,3,18 A14,14,0,0,0,17,3 Z', darkMode),
                 stepperElements('Font size', 'M4,21 L12,3 L20,21 M7.5,14 L16.5,14', `${fontSize}pt`, fontSizeDown, fontSizeUp),
                 stepperElements(
@@ -4705,4 +4714,388 @@ test('MarkdownUp, contents read aloud', async () => {
     assert.equal(window.document.getElementById('markdownUpContents'), null);
     assert.notEqual(app.voice.state(), null);
     app.voice.close();
+});
+
+
+// Helper function to create a files application - with a mock IndexedDB, the file inputs it creates, and its files
+async function filesApp() {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.indexedDB = new MockIndexedDB();
+    const inputs = [];
+    const createElement = window.document.createElement.bind(window.document);
+    window.document.createElement = (tagName) => {
+        const element = createElement(tagName);
+        if (tagName === 'input') {
+            inputs.push(element);
+        }
+        return element;
+    };
+    const clipboard = {'text': '', 'error': false};
+    Object.defineProperty(window.navigator, 'clipboard', {
+        'value': {'readText': () => (clipboard.error ? Promise.reject(new Error('Denied')) : Promise.resolve(clipboard.text))}
+    });
+    const app = new MarkdownUp(window, {'files': true, 'markdownText': '# Home\n\n[Other](#url=other.md)'});
+    await app.run();
+    const files = () => JSON.parse(window.localStorage.getItem('MarkdownUpFiles'));
+    return [window, app, inputs, files, clipboard];
+}
+
+
+// Helper function to choose a file with a file input
+async function filesInputChoose(window, input, files) {
+    Object.defineProperty(input, 'files', {'value': files});
+    input.dispatchEvent(new window.Event('change'));
+    await flushPromises();
+}
+
+
+// Helper function to get the files view's files - each one's text and delete button label
+function filesViewItems(window) {
+    return Array.from(window.document.querySelectorAll('.files-item')).map(
+        (item) => [item.querySelector('.files-link').textContent, item.querySelector('.files-delete').getAttribute('aria-label')]
+    );
+}
+
+
+test('MarkdownUp, files', async () => {
+    const [window, app, inputs, files, clipboard] = await filesApp();
+    assert.equal(window.document.title, 'Home');
+
+    // The menu's Files item shows the files view
+    app.menuSessionToggle('menu');
+    await flushPromises();
+    menuItem(window, 'Files').click();
+    await flushPromises();
+    assert.equal(window.location.hash, '#view=files');
+    assert.equal(window.document.title, 'Files');
+    assert.equal(menuItem(window, 'Files').getAttribute('aria-checked'), 'true');
+    assert.deepEqual(filesViewItems(window), []);
+    assert.equal(window.document.querySelector('.files'), null);
+    assert(window.document.body.innerHTML.includes('<p>No files</p>'));
+
+    // Pasting nothing, or a clipboard that can't be read, does nothing
+    const pasteShow = () => window.document.querySelectorAll('.files-button')[1].click();
+    clipboard.text = ' \n';
+    pasteShow();
+    await flushPromises();
+    clipboard.text = '# Pasted\n\nHello';
+    clipboard.error = true;
+    pasteShow();
+    await flushPromises();
+    assert.equal(window.location.hash, '#view=files');
+    assert.equal(files(), null);
+
+    // Paste Markdown
+    clipboard.error = false;
+    pasteShow();
+    await flushPromises();
+    const [{'id': pastedId}] = files();
+    assert.deepEqual(files(), [{'id': pastedId, 'title': 'Pasted'}]);
+    assert.equal(window.location.hash, `#doc=${pastedId}`);
+    assert.equal(window.document.title, 'Pasted');
+    assert(window.document.body.innerHTML.endsWith(`<h1 id="doc=${pastedId}&amp;pasted">Pasted</h1><p>Hello</p>`));
+    assert.equal(window.indexedDB.stores.files.get(pastedId), '# Pasted\n\nHello');
+
+    // Open a file with the menu's "Open file" item - the menu closes
+    menuItem(window, 'Open file…').click();
+    await flushPromises();
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{}');
+    assert.equal(inputs.length, 1);
+    assert.equal(inputs[0].type, 'file');
+    assert.equal(inputs[0].accept, '.md,.markdown,.txt,text/markdown,text/plain');
+    await filesInputChoose(window, inputs[0], [new window.File(['# Notes\n\nNotes text'], 'notes.md')]);
+    const [{'id': notesId}] = files();
+    assert.deepEqual(files(), [{'id': notesId, 'name': 'notes.md', 'title': 'Notes'}, {'id': pastedId, 'title': 'Pasted'}]);
+    assert.equal(window.location.hash, `#doc=${notesId}`);
+    assert.equal(window.document.title, 'Notes');
+    assert(window.document.body.innerHTML.endsWith('<p>Notes text</p>'));
+
+    // Opening the file again, changed, replaces it - and shows it again
+    await filesInputChoose(window, createdInput(app, inputs), [new window.File(['# Notes\n\nNew notes'], 'notes.md')]);
+    assert.deepEqual(files(), [{'id': notesId, 'name': 'notes.md', 'title': 'Notes'}, {'id': pastedId, 'title': 'Pasted'}]);
+    assert.equal(window.location.hash, `#doc=${notesId}`);
+    assert(window.document.body.innerHTML.endsWith('<p>New notes</p>'));
+    assert.equal(window.indexedDB.stores.files.get(notesId), '# Notes\n\nNew notes');
+
+    // A file input with no file does nothing
+    await filesInputChoose(window, createdInput(app, inputs), []);
+    assert.equal(files().length, 2);
+
+    // Pasting Markdown with the title of Markdown pasted replaces it - and a file with no title, or no name, is new
+    window.location.hash = '#view=files';
+    await flushPromises();
+    clipboard.text = '# Pasted\n\nAgain';
+    pasteShow();
+    await flushPromises();
+    assert.equal(window.location.hash, `#doc=${pastedId}`);
+    assert(window.document.body.innerHTML.endsWith('<p>Again</p>'));
+    clipboard.text = 'No title';
+    app.menuSessionToggle('menu');
+    await flushPromises();
+    menuItem(window, 'Paste').click();
+    await flushPromises();
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{}');
+    window.location.hash = '#view=files';
+    await flushPromises();
+    window.document.querySelectorAll('.files-button')[0].click();
+    await filesInputChoose(window, inputs.at(-1), [new window.File(['No title either'], 'untitled.md')]);
+    const [{'id': untitledId}, {'id': noTitleId}] = files();
+    assert.deepEqual(files(), [
+        {'id': untitledId, 'name': 'untitled.md'},
+        {'id': noTitleId},
+        {'id': pastedId, 'title': 'Pasted'},
+        {'id': notesId, 'name': 'notes.md', 'title': 'Notes'}
+    ]);
+
+    // The files view lists the files, most recent first
+    window.location.hash = '#view=files';
+    await flushPromises();
+    assert.deepEqual(filesViewItems(window), [
+        ['untitled.md', 'Delete untitled.md'],
+        ['Untitled', 'Delete Untitled'],
+        ['Pasted', 'Delete Pasted'],
+        ['Notesnotes.md', 'Delete Notes']
+    ]);
+    assert.equal(
+        window.document.querySelector('.files-item:last-child').innerHTML,
+        `<a class="files-link" href="#doc=${notesId}"><span class="files-title">Notes</span><span class="files-name">notes.md</span></a>` +
+            '<button type="button" class="files-delete" aria-label="Delete Notes">' +
+            '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" ' +
+            'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M7,7 L17,17 M17,7 L7,17"></path></svg></button>'
+    );
+
+    // Delete a file
+    window.document.querySelector('[aria-label="Delete Untitled"]').click();
+    await flushPromises();
+    assert.equal(window.location.hash, '#view=files');
+    assert.deepEqual(filesViewItems(window).map(([text]) => text), ['untitled.md', 'Pasted', 'Notesnotes.md']);
+    assert.equal(window.indexedDB.stores.files.has(noTitleId), false);
+
+    // Delete a file with the location's hash parameters in another order - the files view is rendered again
+    window.location.hash = `#view=files&doc=${notesId}`;
+    await flushPromises();
+    window.document.querySelector('[aria-label="Delete untitled.md"]').click();
+    await flushPromises();
+    assert.equal(window.location.hash, `#view=files&doc=${notesId}`);
+    assert.deepEqual(filesViewItems(window).map(([text]) => text), ['Pasted', 'Notesnotes.md']);
+    assert.equal(window.indexedDB.stores.files.has(untitledId), false);
+
+    // Show a file, then the files view, and delete it - the files view has no file
+    window.location.hash = `#doc=${notesId}`;
+    await flushPromises();
+    assert.equal(window.document.title, 'Notes');
+    app.menuSessionToggle('menu');
+    await flushPromises();
+    menuItem(window, 'Files').click();
+    await flushPromises();
+    assert.equal(window.location.hash, `#doc=${notesId}&view=files`);
+    window.document.querySelector('[aria-label="Delete Notes"]').click();
+    await flushPromises();
+    assert.equal(window.location.hash, '#view=files');
+    assert.deepEqual(filesViewItems(window).map(([text]) => text), ['Pasted']);
+
+    // A file that's not stored
+    window.location.hash = `#doc=${notesId}`;
+    await flushPromises();
+    assert.equal(window.document.title, 'MarkdownUp');
+    assert(window.document.body.innerHTML.endsWith('<p>Error: The file is not stored</p>'));
+
+    // A file that's shown is read from storage (once) and is the most recent file
+    await app.fileAdd('last.md', 'Last');
+    await flushPromises();
+    assert.deepEqual(files().map(({name = null}) => name), ['last.md', null]);
+    app.fileCache = null;
+    window.location.hash = `#doc=${pastedId}`;
+    await flushPromises();
+    assert.equal(window.document.title, 'Pasted');
+    assert.deepEqual(files().map(({name = null}) => name), [null, 'last.md']);
+    window.indexedDB.error = 'open';
+    await app.render(true);
+    assert.equal(window.document.title, 'Pasted');
+});
+
+
+// Helper function to get the file input the application creates as it opens a file (the files view's button)
+function createdInput(app, inputs) {
+    app.filePick();
+    return inputs.at(-1);
+}
+
+
+test('MarkdownUp, files drop', async () => {
+    const [window, , , files] = await filesApp();
+
+    // A drag with files may drop, a drag without files is the page's
+    const dragOver = (types) => {
+        const event = new window.Event('dragover', {'cancelable': true});
+        event.dataTransfer = {types};
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+    assert.equal(dragOver(['Files']), true);
+    assert.equal(dragOver(['text/plain']), false);
+
+    // A drop with no files is the page's
+    const drop = (dropFiles) => {
+        const event = new window.Event('drop', {'cancelable': true});
+        event.dataTransfer = {'files': dropFiles};
+        window.dispatchEvent(event);
+        return event.defaultPrevented;
+    };
+    assert.equal(drop([]), false);
+    assert.equal(files(), null);
+
+    // A file that isn't text isn't opened - its drop is still the application's (the browser doesn't show it)
+    assert.equal(drop([new window.File(['\u0089PNG'], 'photo.png', {'type': 'image/png'})]), true);
+    assert.equal(drop([new window.File(['data'], 'data.bin')]), true);
+    await flushPromises();
+    assert.equal(files(), null);
+    assert.equal(window.location.hash, '');
+
+    // A file dropped is opened - a Markdown or text file by its name, whatever its type, or any file of a text type
+    assert.equal(drop([new window.File(['# Dropped\n\nHi'], 'dropped.md')]), true);
+    await flushPromises();
+    const [{id}] = files();
+    assert.deepEqual(files(), [{id, 'name': 'dropped.md', 'title': 'Dropped'}]);
+    assert.equal(window.location.hash, `#doc=${id}`);
+    assert.equal(window.document.title, 'Dropped');
+    for (const [name, type] of [['README.MD', ''], ['notes.markdown', ''], ['notes.TXT', ''], ['notes', 'text/plain']]) {
+        drop([new window.File([`# ${name}`], name, {type})]);
+        await flushPromises();
+        assert.equal(files()[0].name, name);
+    }
+    assert.equal(files().length, 5);
+});
+
+
+test('MarkdownUp, files not stored', async () => {
+    const [window, app, , files] = await filesApp();
+
+    // A file whose text can't be stored is shown, but isn't a file
+    window.indexedDB.error = 'abort';
+    await app.fileAdd('a.md', '# A');
+    await flushPromises();
+    assert.equal(files(), null);
+    assert.match(window.location.hash, /^#doc=/);
+    assert.equal(window.document.title, 'A');
+});
+
+
+test('MarkdownUp, files most kept', async () => {
+    const [window, app, , files] = await filesApp();
+
+    // The files past the most kept are deleted
+    const filesOld = Array.from({'length': 50}, (unused, ix) => ({'id': `id${ix}`, 'name': `file${ix}.md`}));
+    window.localStorage.setItem('MarkdownUpFiles', JSON.stringify(filesOld));
+    window.indexedDB.stores = {'files': new Map(filesOld.map(({id}) => [id, 'text']))};
+    await app.fileAdd('new.md', 'new');
+    assert.equal(files().length, 50);
+    assert.equal(files()[0].name, 'new.md');
+    assert.equal(files()[49].id, 'id48');
+    assert.equal(window.indexedDB.stores.files.has('id49'), false);
+    assert.equal(window.indexedDB.stores.files.has('id48'), true);
+});
+
+
+test('MarkdownUp, files option off', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    const app = new MarkdownUp(window, {'markdownText': '# Home'});
+    for (const paramString of ['doc=a', 'view=files']) {
+        app.updateParams(paramString);
+        assert.deepEqual(await app.main(), {
+            'title': 'MarkdownUp',
+            'elements': {'html': 'p', 'elem': {'text': 'Error: Files are not allowed'}}
+        });
+    }
+});
+
+
+test('MarkdownUp, files links and page key', () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    const app = new MarkdownUp(window, {'files': true});
+
+    // A link to a resource URL isn't to the file shown
+    app.updateParams('doc=a');
+    assert.equal(app.modifyURL('#url=other.md'), '#url=other.md');
+    assert.equal(app.modifyURL('#var.x=1'), '#doc=a&var.x=1');
+    assert.equal(app.voicePageKey(), 'doc:a');
+    app.updateParams('doc=a&var.x=1');
+    assert.equal(app.voicePageKey(), 'doc:a#var.x=1');
+});
+
+
+test('MarkdownUp.main, files view', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    const files = [{'id': 'a', 'name': 'a.md', 'title': 'A'}, {'id': 'b', 'name': 'b.md'}];
+    window.localStorage.setItem('MarkdownUpFiles', JSON.stringify(files));
+    const app = new MarkdownUp(window, {'files': true});
+    app.updateParams('view=files', null, '{"menu": 1}');
+    const filesButton = (label) => ({'html': 'button', 'attr': {'type': 'button', 'class': 'files-button'}, 'elem': {'text': label}});
+    const fileItem = (id, label, name) => ({
+        'html': 'li',
+        'attr': {'class': 'files-item'},
+        'elem': [
+            {
+                'html': 'a',
+                'attr': {'class': 'files-link', 'href': `#doc=${id}`},
+                'elem': [
+                    {'html': 'span', 'attr': {'class': 'files-title'}, 'elem': {'text': label}},
+                    name === null ? null : {'html': 'span', 'attr': {'class': 'files-name'}, 'elem': {'text': name}}
+                ]
+            },
+            {
+                'html': 'button',
+                'attr': {'type': 'button', 'class': 'files-delete', 'aria-label': `Delete ${label}`},
+                'elem': iconElements('M7,7 L17,17 M17,7 L7,17')
+            }
+        ]
+    });
+
+    // The paste button is shown where the browser can read the clipboard
+    for (const paste of [false, true]) {
+        if (paste) {
+            Object.defineProperty(window.navigator, 'clipboard', {'value': {'readText': null}});
+        }
+        assert.deepEqual(
+            deleteElementCallbacks(await app.main()),
+            {
+                'title': 'Files',
+                'elements': [
+                    [
+                        [
+                            menuBurgerElements({'menu': true}),
+                            menuElements({'files': true, paste, 'readAloud': false})
+                        ],
+                        {'html': 'div', 'attr': {'id': 'view=files&_top', 'style': 'display=none; position: absolute; top: 0;'}}
+                    ],
+                    {'html': 'h1', 'elem': {'text': 'Files'}},
+                    {
+                        'html': 'p',
+                        'attr': {'class': 'files-actions'},
+                        'elem': [filesButton('Open file…'), paste ? filesButton('Paste') : null]
+                    },
+                    {'html': 'ul', 'attr': {'class': 'files'}, 'elem': [fileItem('a', 'A', 'a.md'), fileItem('b', 'b.md', null)]}
+                ]
+            }
+        );
+    }
+});
+
+
+test('MarkdownUp, files menu', async () => {
+    const [window, app] = await filesApp();
+    const menuLabels = () => Array.from(window.document.querySelectorAll('.menu-label')).map((element) => element.textContent);
+    const menuOther = ['Dark mode', 'Font size', 'Line height', 'Markdown source', 'Debug', 'Help'];
+
+    // A file's menu has its page's items first - its contents, if it has sections
+    await app.fileAdd('a.md', '# A\n\n## One\n\nOne.\n\n## Two\n\nTwo.');
+    await flushPromises();
+    app.menuSessionToggle('menu');
+    await flushPromises();
+    assert.deepEqual(menuLabels(), ['Read aloud', 'Contents', 'Open file…', 'Paste', 'Files', ...menuOther]);
+
+    // The files view has nothing to read aloud
+    menuItem(window, 'Files').click();
+    await flushPromises();
+    assert.deepEqual(menuLabels(), ['Open file…', 'Paste', 'Files', ...menuOther]);
 });

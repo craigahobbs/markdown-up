@@ -103,6 +103,26 @@ const app = new MarkdownUp(window, {'hashURL': 'none'});
 ~~~
 
 
+## Files
+
+With the application's "files" option, MarkdownUp shows Markdown files from your computer - files
+that aren't on the page's server (for example, a file in another folder while the MarkdownUp backend
+application serves your project). Click "Open file…" in the MarkdownUp menu and pick a file, or drop
+a file on the window. Click "Paste" to show the Markdown text on the clipboard (on an https or
+localhost page - the browser may ask first). Click "Files" in the menu to see the files you've
+opened, most recent first - click one to show it again, or delete it.
+
+~~~ javascript
+const app = new MarkdownUp(window, {'files': true});
+~~~
+
+MarkdownUp keeps a copy of the last 50 files (in the browser's storage), so a file you've changed
+since you opened it shows its old text - open it again to show the new text (it replaces the copy
+with the same file name). Markdown you paste replaces the pasted Markdown with the same title. A
+file's relative links and images don't work, since its folder isn't on the page's server. Like a
+resource's, a file's scripts run with the page's origin access.
+
+
 ## MarkdownUp Applications
 
 MarkdownUp applications are Markdown files that contain code. Add a `markdown-script` fenced code
