@@ -61,9 +61,9 @@ function menuBurgerElements({menu = false, update = false} = {}) {
 
 // Helper function to create the menu elements
 function menuElements({
-    contents = null, darkMode = false, debug = false, files = null, fontSize = 12, fontSizeDown = true, fontSizeUp = true,
-    helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, paste = false, readAloud = true, update = false,
-    viewMarkdown = false
+    closeFile = false, contents = null, darkMode = false, debug = false, files = null, fontSize = 12, fontSizeDown = true,
+    fontSizeUp = true, helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, paste = false, readAloud = true,
+    update = false, viewMarkdown = false
 } = {}) {
     const itemElements = (label, path, checked = null) => ({
         'html': 'button',
@@ -120,6 +120,7 @@ function menuElements({
                     itemElements('Open file…', 'M3,5 L9,5 L11,8 L21,8 L21,19 L3,19 Z'),
                     paste ? itemElements('Paste', 'M9,4 L5,4 L5,21 L19,21 L19,4 L15,4 M9,2 L15,2 L15,6 L9,6 Z') : null,
                     itemElements('Files', 'M8,6 L8,3 L20,3 L20,17 L16,17 M4,7 L16,7 L16,21 L4,21 Z', files),
+                    closeFile ? itemElements('Close file', 'M7,7 L17,17 M17,7 L7,17') : null,
                     separatorElements
                 ],
                 itemElements('Dark mode', 'M16,3 A10,10,0,1,1,3,18 A14,14,0,0,0,17,3 Z', darkMode),
@@ -5102,12 +5103,33 @@ test('MarkdownUp, files menu', async () => {
     await flushPromises();
     app.menuSessionToggle('menu');
     await flushPromises();
-    assert.deepEqual(menuLabels(), ['Read aloud', 'Contents', 'Open file…', 'Paste', 'Files', ...menuOther]);
+    assert.deepEqual(menuLabels(), ['Read aloud', 'Contents', 'Open file…', 'Paste', 'Files', 'Close file', ...menuOther]);
+    assert.deepEqual(
+        deleteElementCallbacks((await app.main()).elements[0][0]),
+        [menuBurgerElements({'menu': true}), menuElements({'closeFile': true, 'contents': false, 'files': false, 'paste': true})]
+    );
 
-    // The files view has nothing to read aloud
+    // The files view has nothing to read aloud, and no file to close
     menuItem(window, 'Files').click();
     await flushPromises();
     assert.deepEqual(menuLabels(), ['Open file…', 'Paste', 'Files', ...menuOther]);
+
+    // Close the file - the application's page is shown, the menu is closed, and the file is still a file
+    menuItem(window, 'Files').click();
+    await flushPromises();
+    const [{id}] = JSON.parse(window.localStorage.getItem('MarkdownUpFiles'));
+    assert.equal(window.location.hash, `#doc=${id}`);
+    menuItem(window, 'Close file').click();
+    await flushPromises();
+    assert.equal(window.location.hash, '');
+    assert.equal(window.document.title, 'Home');
+    assert.equal(window.sessionStorage.getItem('MarkdownUp'), '{}');
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('MarkdownUpFiles')).map((file) => file.id), [id]);
+
+    // The application's page has no file to close
+    app.menuSessionToggle('menu');
+    await flushPromises();
+    assert.deepEqual(menuLabels(), ['Read aloud', 'Contents', 'Open file…', 'Paste', 'Files', ...menuOther]);
 });
 
 
