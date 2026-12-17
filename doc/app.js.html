@@ -457,6 +457,7 @@ export class MarkdownUp {
 
         // The function that updates to the new version of the application that's installed, if any (the "offline" option)
         this.offlineUpdate = null;
+        this.navigationType = null;
 
         // The file last added or shown - {id, text} - so the file's renders don't read its stored text again (and a file
         // whose text couldn't be stored is shown) - and the file picker's file input. A file dropped on the window is
@@ -521,6 +522,12 @@ export class MarkdownUp {
         await this.render();
         this.window.addEventListener('hashchange', () => this.render(), false);
 
+        // The type of the last navigation - a link's, or the back and forward buttons' (the browser restores their scroll
+        // position) - where the browser has the Navigation API
+        this.window.navigation?.addEventListener('navigate', (event) => {
+            this.navigationType = event.navigationType;
+        });
+
         // The application's files are stored, so that it runs offline (the "offline" option)
         if (this.offline !== null) {
             await offlineRegister(this.window, this.offline, (update) => this.offlineUpdated(update));
@@ -544,13 +551,20 @@ export class MarkdownUp {
         let result;
         let isError = false;
         const resourcePrev = paramsResource(this.params);
+        const pagePrev = paramsPage(this.params);
+        const isLinkNavigation = !forceRender &amp;&amp; this.navigationType !== null &amp;&amp; this.navigationType !== 'traverse';
+        this.navigationType = null;
         try {
             // Validate hash parameters
             const paramsPrev = this.params;
             this.updateParams();
 
-            // Skip the render if the page params haven't changed
+            // Skip the render if the page params haven't changed - a link to the page with no header ID scrolls to its
+            // top
             if (!forceRender &amp;&amp; paramsPrev !== null &amp;&amp; valueJSON(paramsPrev) === valueJSON(this.params)) {
+                if (isLinkNavigation &amp;&amp; getHeaderId(this.window.location.hash) === null) {
+                    this.window.scrollTo(0, 0);
+                }
                 return;
             }
         } catch ({message}) {
@@ -664,6 +678,13 @@ export class MarkdownUp {
         // isn't a navigation, so the page stays where it's scrolled to.
         } else if (!isError &amp;&amp; !forceRender &amp;&amp; getHeaderId(this.window.location.hash) !== null) {
             this.window.location.href = this.window.location.hash;
+
+        // A link to another page (another resource, or the files view), with no header ID, scrolls to its top - the back
+        // and forward buttons are left to the browser, and a link that changes only the page's variables (an
+        // application's) or shows its Markdown text (the menu's) leaves the page where it's scrolled ("_top" is the
+        // top's header ID)
+        } else if (isLinkNavigation &amp;&amp; paramsPage(this.params) !== pagePrev) {
+            this.window.scrollTo(0, 0);
         }
 
         // Focus?
@@ -2291,6 +2312,13 @@ function fileId() {
 // Get hash parameters' resource - the file ID or the resource URL, if any
 function paramsResource(params) {
     return params !== null ? (params.doc ?? params.url ?? null) : null;
+}
+
+
+// The page of the hash parameters - its resource, or the files view - as JSON (null if none). The resource's Markdown
+// text (the menu's "Markdown source") is the resource's page.
+function paramsPage(params) {
+    return params !== null ? valueJSON([paramsResource(params), params.view === 'files']) : null;
 }
 
 
