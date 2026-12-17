@@ -2,6 +2,10 @@
 
 ## 5.4.5 (2026-12-17)
 
+- [b0d92ce](https://github.com/craigahobbs/markdown-up/commit/b0d92ce) - The Help menu link's default is the markdown-up README on GitHub
+
+- [9580afa](https://github.com/craigahobbs/markdown-up/commit/9580afa) - Files: a file opened replaces the stored file with its name and title \(it was the name alone, so same-named files replaced each other\)
+
 - [a4091b5](https://github.com/craigahobbs/markdown-up/commit/a4091b5) - The menu's "Close file" \(below "Files", while a file opened or pasted is shown\) shows the application's page again - the file stays in the files view
 
 - [dfd4205](https://github.com/craigahobbs/markdown-up/commit/dfd4205) - The MarkdownUp application's page shows its own landing page \(static/index.md\) - how to view a Markdown file with the menu, and how to use it offline - and the README is the package's documentation again, with a pointer to the application and a section on the files and offline options
