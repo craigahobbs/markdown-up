@@ -33,10 +33,10 @@ clean:
 
 
 help:
-	@echo '            [app|run|tarball]'
+	@echo '            [app|icons|run|tarball]'
 
 
-.PHONY: app run tarball
+.PHONY: app icons run tarball
 run: app
 	python3 -m http.server --directory build/app
 
@@ -124,6 +124,25 @@ tarball: build/npm.build build/markdown.css
 		cd build && find markdown-up -type f -print0 | sort -z | \
 			tar --null --files-from=- --owner=0 --group=0 --numeric-owner -czvf markdown-up.tar.gz; \
 	fi
+
+
+# The icon's PNGs (static/*.png - the favicon's fallback and the home screen's), rendered from static/icon.svg by
+# headless Chrome (CHROME) - after changing the icon. The home screen's is a full square (the system rounds it).
+CHROME ?= /Applications/Google Chrome.app/Contents/MacOS/Google Chrome
+ICON_RENDERS := favicon-32:32:transparent apple-touch-icon:180:%23005090
+
+icons:
+	rm -rf build/icons
+	mkdir -p build/icons
+	cp static/icon.svg build/icons/
+	for RENDER in $(ICON_RENDERS); do \
+		NAME=`echo $$RENDER | cut -d: -f1`; SIZE=`echo $$RENDER | cut -d: -f2`; \
+		BACKGROUND=`echo $$RENDER | cut -d: -f3 | sed 's/%23/#/'`; \
+		printf '<!doctype html><html style="margin:0;background:%s"><body style="margin:0"><img src="icon.svg" style="width:%spx;height:%spx;display:block"></body></html>' \
+			"$$BACKGROUND" $$SIZE $$SIZE > build/icons/$$NAME.html; \
+		"$(CHROME)" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=1 --window-size=$$SIZE,$$SIZE \
+			--default-background-color=00000000 --screenshot=static/$$NAME.png "file://$(CURDIR)/build/icons/$$NAME.html"; \
+	done
 
 
 BARESCRIPT_STATIC_DIR := ../bare-script/static

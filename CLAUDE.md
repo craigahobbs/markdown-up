@@ -18,6 +18,7 @@ Package-specific targets:
 - `make app` — assemble the deployable static app into `build/app/` (used by gh-pages)
 - `make run` — `make app` then `python3 -m http.server --directory build/app`
 - `make tarball` — assemble `build/markdown-up.tar.gz` with rewritten import paths
+- `make icons` — render `static/icon.svg` into the PNG icons (`static/*.png`: the favicon's fallback and the home screen's) with headless Chrome - after changing the icon; the stubs (`static/index.html` and the README's) link all three
 
 ## Responsible Maintenance
 
