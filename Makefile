@@ -18,8 +18,8 @@ $(eval $(call WGET, https://craigahobbs.github.io/javascript-build/jsdoc.json))
 # Set gh-pages source
 GHPAGES_SRC := build/app/
 
-# The icon's PNGs (make icons) - the favicon's fallback, and the home screen's (a full square - the system rounds it)
-ICONS_RENDERS := favicon-32:32:32:transparent apple-touch-icon:180:180:005090
+# The icon's PNGs (make icons)
+USE_ICONS := 1
 
 
 # Include javascript-build
