@@ -62,7 +62,7 @@ function menuBurgerElements({menu = false, update = false} = {}) {
 // Helper function to create the menu elements
 function menuElements({
     closeFile = false, contents = null, darkMode = false, debug = false, files = null, fontSize = 12, fontSizeDown = true,
-    fontSizeUp = true, helpURL = 'https://craigahobbs.github.io/markdown-up-py/', lineHeight = 1.3, paste = false, readAloud = true,
+    fontSizeUp = true, helpURL = 'https://github.com/craigahobbs/markdown-up#readme', lineHeight = 1.3, paste = false, readAloud = true,
     update = false, viewMarkdown = false
 } = {}) {
     const itemElements = (label, path, checked = null) => ({
