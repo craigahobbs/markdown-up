@@ -120,8 +120,7 @@ by. Click a section to go to it, or click its play button to read the page aloud
 section being read has a pause button instead, which pauses and resumes like the playback bar's. The
 drawer marks the section you've scrolled to and, while the page is read aloud, the section being
 read. In wide windows, the drawer stays open beside the page; in narrow windows, it opens over the
-page and closes when you pick a section. The menu shows "Contents" when the page has at least two
-sections.
+page and closes when you pick a section. The menu shows "Contents" when the page has sections.
 
 Whether the drawer is open is remembered for the page's directory (a site's pages, or a local
 folder's), so it's the same as you move between its pages and when you come back. For a site whose

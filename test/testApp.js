@@ -4532,6 +4532,25 @@ test('MarkdownUp, contents no menu', async () => {
 });
 
 
+test('MarkdownUp, contents menu item', async () => {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.location.hash = '#';
+    window.sessionStorage.setItem('MarkdownUp', '{"menu": 1}');
+
+    // The menu has "Contents" when the page has sections - one section is enough (the drawer opens for it)
+    for (const [markdownText, isContents] of [['Hello', false], ['# Title\n\n- Hello', true], ['# Title\n\n## One', true]]) {
+        const app = new MarkdownUp(window, {markdownText});
+        await app.render(true);
+        assert.equal(menuItem(window, 'Contents') !== undefined, isContents);
+    }
+
+    // The drawer opens for a page with one section
+    menuItem(window, 'Contents').click();
+    await flushPromises();
+    assert.equal(window.document.querySelectorAll('#markdownUpContents .contents-link').length, 2);
+});
+
+
 test('MarkdownUp, contents sections', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
     window.location.hash = '#';
