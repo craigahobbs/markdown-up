@@ -227,6 +227,82 @@ test('MarkdownUp, constructor options', () => {
 });
 
 
+// Helper to create a link navigation test window - its documents are fetched, and its scrolls are recorded
+function linkNavigationWindow() {
+    const {window} = new JSDOM('', {'url': jsdomURL});
+    window.fetch = (url) => Promise.resolve({'ok': true, 'text': () => Promise.resolve(`# ${url}\n\n## Section\n\nText`)});
+    const scrolls = [];
+    window.scrollTo = (...args) => {
+        scrolls.push(args);
+    };
+    return [window, scrolls];
+}
+
+
+test('MarkdownUp, link navigation scrolls to the top', async () => {
+    const [window, scrolls] = linkNavigationWindow();
+
+    // The browser's Navigation API - a navigation's type, then its hash change
+    window.navigation = new window.EventTarget();
+    const navigate = async (hash, navigationType = 'push') => {
+        const event = new window.Event('navigate');
+        event.navigationType = navigationType;
+        window.navigation.dispatchEvent(event);
+        window.location.hash = hash;
+        await flushPromises();
+    };
+
+    window.location.hash = '#url=a.md';
+    const app = new MarkdownUp(window, {'menu': false});
+    await app.run();
+    assert.equal(window.document.title, 'a.md');
+    assert.deepEqual(scrolls, []);
+
+    // A link to another document scrolls to its top
+    await navigate('#url=b.md');
+    assert.equal(window.document.title, 'b.md');
+    assert.deepEqual(scrolls, [[0, 0]]);
+
+    // A link to the document's section doesn't - nor does a link that changes only the page's variables
+    await navigate('#url=b.md&section');
+    await navigate('#url=b.md&var.vValue=1');
+    assert.deepEqual(scrolls, [[0, 0]]);
+
+    // A link to the page with no header ID scrolls to its top
+    await navigate('#var.vValue=1&url=b.md');
+    assert.deepEqual(scrolls, [[0, 0], [0, 0]]);
+
+    // The back and forward buttons are left to the browser
+    await navigate('#url=a.md', 'traverse');
+    assert.equal(window.document.title, 'a.md');
+    assert.deepEqual(scrolls, [[0, 0], [0, 0]]);
+
+    // A forced render isn't a navigation
+    await navigate('#url=a.md&var.vValue=2');
+    await app.render(true);
+    assert.deepEqual(scrolls, [[0, 0], [0, 0]]);
+
+    // A link to a page that's an error scrolls to its top
+    await navigate('#url=b.md&unknown=1');
+    assert.equal(window.document.title, 'MarkdownUp');
+    assert.deepEqual(scrolls, [[0, 0], [0, 0], [0, 0]]);
+});
+
+
+test('MarkdownUp, link navigation without the Navigation API', async () => {
+    const [window, scrolls] = linkNavigationWindow();
+
+    // Without the Navigation API, a link isn't known from the back button - the page is left where it's scrolled
+    window.location.hash = '#url=a.md';
+    const app = new MarkdownUp(window, {'menu': false});
+    await app.run();
+    window.location.hash = '#url=b.md';
+    await flushPromises();
+    assert.equal(window.document.title, 'b.md');
+    assert.deepEqual(scrolls, []);
+});
+
+
 test('MarkdownUp, run and render', async () => {
     const {window} = new JSDOM('', {'url': jsdomURL});
 
