@@ -48,6 +48,8 @@
 <a href="https://github.com/craigahobbs/markdown-up/blob/main/LICENSE"><img src="https://img.shields.io/github/license/craigahobbs/markdown-up" alt="GitHub"></a>
 <a href="https://craigahobbs.github.io/responsible-maintenance/"><img src="https://craigahobbs.github.io/responsible-maintenance/badge.svg" alt="Responsible Maintenance"></a></p>
 <p>MarkdownUp is a Markdown viewer. This is the MarkdownUp frontend application.</p>
+<p>To view a Markdown file, open the <a href="https://craigahobbs.github.io/markdown-up/">MarkdownUp application</a>
+and click its menu button (☰) at the top right - there's nothing to install, and it works offline.</p>
 <h2>Links</h2>
 <ul>
 <li><a href="https://craigahobbs.github.io/markdown-up/">MarkdownUp Application</a></li>
@@ -128,6 +130,27 @@ the option applies to the page, but a script's access applies to the page's enti
 </ul>
 <pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'hashURL': 'none'});
 </code></pre>
+<h2>The Files and Offline Options</h2>
+<p>The MarkdownUp application's own page sets two options that a page you host doesn't have unless you
+set them.</p>
+<p>With the &quot;files&quot; option, the menu has &quot;Open file…&quot;, &quot;Paste&quot;, and &quot;Files&quot;, and a file dropped on the
+window is opened - MarkdownUp shows Markdown files from the user's computer, files that aren't on
+the page's server (for example, a file in another folder while the MarkdownUp backend application
+serves your project). &quot;Paste&quot; is in the menu on an https or localhost page, where the browser lets a
+page read the clipboard.</p>
+<pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'files': true});
+</code></pre>
+<p>MarkdownUp keeps a copy of the last 50 files (in the browser's storage), so a file you've changed
+since you opened it shows its old text - open it again to show the new text (it replaces the copy
+with the same file name). Markdown you paste replaces the pasted Markdown with the same title. A
+file's relative links and images don't work, since its folder isn't on the page's server. Like a
+resource's, a file's scripts run with the page's origin access.</p>
+<p>The &quot;offline&quot; option is the URL of a service worker that stores the application's files, so that the
+page runs offline. It's how the MarkdownUp application's page works - its service worker and the list
+of its files are part of that page's site (see &quot;static/sw.js&quot; in the source code), not of the
+application stub above, so a page you host from the stub doesn't run offline.</p>
+<pre class="prettyprint source lang-javascript"><code>const app = new MarkdownUp(window, {'offline': 'sw.js'});
+</code></pre>
 <h2>MarkdownUp Applications</h2>
 <p>MarkdownUp applications are Markdown files that contain code. Add a <code>markdown-script</code> fenced code
 block of <a href="https://craigahobbs.github.io/bare-script/language/">BareScript</a> to any Markdown file, and
@@ -141,8 +164,7 @@ by. Click a section to go to it, or click its play button to read the page aloud
 section being read has a pause button instead, which pauses and resumes like the playback bar's. The
 drawer marks the section you've scrolled to and, while the page is read aloud, the section being
 read. In wide windows, the drawer stays open beside the page; in narrow windows, it opens over the
-page and closes when you pick a section. The menu shows &quot;Contents&quot; when the page has at least two
-sections.</p>
+page and closes when you pick a section. The menu shows &quot;Contents&quot; when the page has sections.</p>
 <p>Whether the drawer is open is remembered for the page's directory (a site's pages, or a local
 folder's), so it's the same as you move between its pages and when you come back. For a site whose
 pages are best read with their sections at hand (for example, a book), set the application's
@@ -218,7 +240,7 @@ code analysis on your code and reports warnings for any issues found.</p>
 </div>
 
 <nav>
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-lib_app.html">lib/app</a></li></ul><h3>Classes</h3><ul><li><a href="module-lib_app.MarkdownUp.html">MarkdownUp</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-lib_app.html">lib/app</a></li><li><a href="module-lib_fileStore.html">lib/fileStore</a></li><li><a href="module-lib_offline.html">lib/offline</a></li></ul><h3>Classes</h3><ul><li><a href="module-lib_app.MarkdownUp.html">MarkdownUp</a></li></ul>
 </nav>
 
 <br class="clear">

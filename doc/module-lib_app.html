@@ -244,6 +244,47 @@ pinned beside the page). The user's opening and closing the drawer is kept for t
 
         <tr>
             
+                <td class="name"><code>files</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">boolean</span>
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                    &lt;nullable><br>
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    false
+                
+                </td>
+            
+
+            <td class="description last"><p>If true, the menu can open a Markdown file (as can dropping one on the
+window), paste Markdown from the clipboard, and show the files opened before (to open again or delete). The files'
+text is stored in the browser. A file's scripts run with the page's origin access, as a resource's do.</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
                 <td class="name"><code>fontSize</code></td>
             
 
@@ -517,6 +558,47 @@ page's origin access (e.g., fetch, local storage), so by default only same-origi
 
         <tr>
             
+                <td class="name"><code>offline</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">string</span>
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+                    &lt;nullable><br>
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    null
+                
+                </td>
+            
+
+            <td class="description last"><p>The URL of the application's service worker (see &quot;static/sw.js&quot;), which stores the
+application's files so that it runs offline. When a new version of the application is installed, the menu has
+&quot;Update MarkdownUp&quot;. It's for the MarkdownUp application's own page - a service worker is its page's origin's.</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
                 <td class="name"><code>readAloud</code></td>
             
 
@@ -709,7 +791,7 @@ voice the user chooses (the voice playback bar's) overrides it.</p></td>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="app.js.html">app.js</a>, <a href="app.js.html#line139">line 139</a>
+        <a href="app.js.html">app.js</a>, <a href="app.js.html#line171">line 171</a>
     </li></ul></dd>
     
 
@@ -739,7 +821,7 @@ voice the user chooses (the voice playback bar's) overrides it.</p></td>
 </div>
 
 <nav>
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-lib_app.html">lib/app</a></li></ul><h3>Classes</h3><ul><li><a href="module-lib_app.MarkdownUp.html">MarkdownUp</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-lib_app.html">lib/app</a></li><li><a href="module-lib_fileStore.html">lib/fileStore</a></li><li><a href="module-lib_offline.html">lib/offline</a></li></ul><h3>Classes</h3><ul><li><a href="module-lib_app.MarkdownUp.html">MarkdownUp</a></li></ul>
 </nav>
 
 <br class="clear">

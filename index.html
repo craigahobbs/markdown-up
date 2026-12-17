@@ -8,13 +8,23 @@
         <link rel="icon" href="icon.svg" type="image/svg+xml">
         <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
         <link rel="apple-touch-icon" href="apple-touch-icon.png">
+        <link rel="manifest" href="manifest.webmanifest">
+        <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+        <meta name="theme-color" content="#141414" media="(prefers-color-scheme: dark)">
         <link rel="stylesheet" href="app.css">
         <link rel="preload" href="bare-script/static/markdown.css" as="style">
         <link rel="modulepreload" href="lib/appImports.js" as="script">
     </head>
     <script type="module">
         import {MarkdownUp} from './lib/appImports.js';
-        const app = new MarkdownUp(window, {'hashURL': 'any'});
+        // The application's page is its landing page ("index.md"). It runs offline (its service worker stores its files) -
+        // except on "localhost", where the next site served would be answered by it.
+        const app = new MarkdownUp(window, {
+            'files': true,
+            'hashURL': 'any',
+            'offline': window.location.hostname === 'localhost' ? null : 'sw.js',
+            'url': 'index.md'
+        });
         app.run();
     </script>
 </html>
