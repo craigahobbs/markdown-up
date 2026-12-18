@@ -3196,10 +3196,11 @@ Goodbye.
     const {classList} = window.document.documentElement;
     await app.render();
 
-    // The page read aloud's voice playback bar is shown, paused - and the page makes room for it. Nothing is loaded or
-    // played until it's played.
+    // The page read aloud's voice playback bar is shown, paused at its start (with no sentence highlighted) - and the
+    // page makes room for it. Nothing is loaded or played until it's played.
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
     assert.equal(app.voice.sentences().index, 0);
+    assert.equal(app.voiceRange, null);
     assert.equal(app.voice.audioContext, null);
     assert(classList.contains('markdown-up-voice'));
     let bar = window.document.getElementById('markdownUpVoiceDefault');
@@ -3207,9 +3208,10 @@ Goodbye.
     await flushTasks();
     assert.deepEqual(picovox.calls, []);
 
-    // Play - the page follows the highlighted sentence (it's in the window, so the page doesn't scroll)
+    // Play - the first sentence is highlighted, and the page follows it (it's in the window, so the page doesn't scroll)
     voiceButtons(bar).Play.click();
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': true});
+    assert.equal(app.voiceRange.toString(), 'The Title');
     await flushTasks();
     assert.equal(picovox.calls[0][0], 'The Title');
     assert.deepEqual(scrolls, []);
@@ -3247,6 +3249,7 @@ Goodbye.
     await app.render();
     assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
     assert.equal(app.voice.sentences().index, 4);
+    assert.equal(app.voiceRange.toString(), 'Goodbye.');
     assert.equal(window.location.hash, '#var.vPage=2&the-title');
     assert.deepEqual(scrolls, [{'top': 508, 'behavior': 'instant'}]);
     bar = window.document.getElementById('markdownUpVoiceDefault');
@@ -4807,6 +4810,18 @@ test('MarkdownUp, contents read aloud', async () => {
     app.createScriptOptions().voice.speak('# The Title\n\nHello.', true, null);
     assert.notEqual(app.voice.state(), null);
     assert.deepEqual(readingLinks(), []);
+    app.voice.close();
+
+    // The page read aloud, paused at its start, doesn't mark the section until it's played
+    app.voiceReadAloudStart(null, true);
+    assert.deepEqual(app.voice.state(), {'key': null, 'playing': false});
+    assert.deepEqual(readingLinks(), []);
+    assert.deepEqual(readButtons(), ['Read aloud from "The Title"', 'Read aloud from "Section Two"', 'Read aloud from "Section Three"']);
+    voiceButtons(window.document.getElementById('markdownUpVoiceDefault')).Play.click();
+    assert.deepEqual(readingLinks(), ['The Title']);
+    assert.deepEqual(readButtons(), ['Pause reading aloud', 'Read aloud from "Section Two"', 'Read aloud from "Section Three"']);
+    assert.deepEqual(scrolled[scrolled.length - 1], ['The Title', {'block': 'nearest'}]);
+    await flushTasks();
     app.voice.close();
 
     // Read aloud from a section closes the drawer over the page

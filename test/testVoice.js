@@ -312,6 +312,41 @@ test('MarkdownUpVoice, speak paused', async () => {
 });
 
 
+test('MarkdownUpVoice, at start', async () => {
+    const {voice} = testVoice();
+
+    // No playback
+    assert.equal(voice.atStart(), false);
+
+    // Speak paused - the playback is at its start until it's played
+    voice.speak([{'text': 'Hello there. How are you?', 'section': false}], true, null, null, true);
+    assert.equal(voice.atStart(), true);
+    voice.play();
+    assert.equal(voice.atStart(), false);
+
+    // Paused at the first sentence after it was played - not at the start
+    voice.pause();
+    assert.equal(voice.sentences().index, 0);
+    assert.equal(voice.atStart(), false);
+
+    // Moved to the next sentence while paused - not at the start - and back to the start
+    voice.sentenceForward();
+    assert.equal(voice.atStart(), false);
+    voice.rewind();
+    assert.equal(voice.atStart(), true);
+
+    // Read to its end - back at the start
+    voice.play();
+    await flushTasks();
+    endSources(voice.audioContext, 3.5);
+    await flushTasks();
+    assert.deepEqual(voice.state(), {'key': null, 'playing': false});
+    assert.equal(voice.atStart(), true);
+    voice.close();
+    assert.equal(voice.atStart(), false);
+});
+
+
 test('MarkdownUpVoice, no playback', () => {
     const {voice, changes} = testVoice();
     voice.setText([{'text': 'Hello.', 'section': false}], true);
