@@ -647,11 +647,11 @@ export class MarkdownUp {
         }
 
         // Render the element model - with the page read aloud, paused, if the page directory's voice playback bar is
-        // shown
+        // shown (at its start, its sentence isn't highlighted)
         this.renderPage(result.elements);
         let isVoicePlace = false;
         if (!forceRender &amp;&amp; this.voice.state() === null &amp;&amp; (this.dirState().readAloud ?? this.readAloud)) {
-            isVoicePlace = this.voiceReadAloudStart(null, true) &amp;&amp; this.voice.sentences().index !== 0;
+            isVoicePlace = this.voiceReadAloudStart(null, true) &amp;&amp; !this.voice.atStart();
         }
         this.renderVoice();
         this.renderVoiceTrace();
@@ -1875,8 +1875,9 @@ export class MarkdownUp {
                 document.body.insertBefore(this.contents, this.voiceBar !== null ? this.voiceBar.nextSibling : document.body.firstChild);
             }
 
-            // The section being read aloud, if the page is being read aloud, and whether it's playing
-            const voiceState = this.voiceReadAloud ? this.voice.state() : null;
+            // The section being read aloud, if the page is being read aloud (and its playback isn't at its start, where
+            // its sentence isn't highlighted either), and whether it's playing
+            const voiceState = this.voiceReadAloud &amp;&amp; !this.voice.atStart() ? this.voice.state() : null;
             const readingId = voiceState !== null ? this.voice.sectionId() : null;
             const readingPlaying = voiceState !== null &amp;&amp; voiceState.playing;
 
@@ -2095,12 +2096,13 @@ export class MarkdownUp {
     }
 
 
-    // Highlight the sentence of the page being read aloud, if the browser can (it has the CSS Custom Highlight API). As
-    // the playback plays on into another sentence, the page follows it - if the sentence that was highlighted is in the
-    // window (the page isn't scrolled away from it).
+    // Highlight the sentence of the page being read aloud, if the browser can (it has the CSS Custom Highlight API) -
+    // unless the playback is at its start (paused at its first sentence, with none of it played - e.g., a page shown
+    // with its voice playback bar and no saved place). As the playback plays on into another sentence, the page follows
+    // it - if the sentence that was highlighted is in the window (the page isn't scrolled away from it).
     voiceHighlight(sentencePlayed) {
         const {window} = this;
-        const reading = this.voiceReadAloud ? this.voice.sentences() : null;
+        const reading = this.voiceReadAloud &amp;&amp; !this.voice.atStart() ? this.voice.sentences() : null;
         const range = (reading !== null
             ? voiceTextRange(window, window.document.body, (element) => this.isAppElement(element), reading.sentences, reading.index)
             : null);
