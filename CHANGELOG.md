@@ -1,5 +1,19 @@
 # Changelog
 
+## 5.4.6 (2026-12-28)
+
+- [618bf1c](https://github.com/craigahobbs/markdown-up/commit/618bf1c) - remove c8 - make cover uses Node's built-in test coverage \(javascript-build\); a test's callback that needed an ignore comment is a function that's called
+
+- [63f584a](https://github.com/craigahobbs/markdown-up/commit/63f584a) - jsdom 31.3; remove RELEASE_AGE_EXCLUDE - javascript-build has no minimum release age; the version ranges alone decide what is installed
+
+- [a52f4a4](https://github.com/craigahobbs/markdown-up/commit/a52f4a4) - The page read aloud, shown paused at its start \(no saved place\), highlights no sentence and marks no section in the contents until it's played - as when it's moved back to its start while paused or read to its end
+
+- [b6469cf](https://github.com/craigahobbs/markdown-up/commit/b6469cf) - The application's install ID is its start URL - the manifest's "id" of "./" is resolved against the site's origin, so it was every craigahobbs.github.io application's \(SageRoad's and Plunk's, too\), and installing one replaced another
+
+- [c129ab8](https://github.com/craigahobbs/markdown-up/commit/c129ab8) - The menu's "Markdown source" leaves the page where it's scrolled, on and off \(the link navigation fix scrolled it to the top\) - another page is another document or the files view
+
+- [56a1c84](https://github.com/craigahobbs/markdown-up/commit/56a1c84) - A link to another page, or to the page itself, with no header ID, scrolls to the page's top \(it was left at the last page's scroll position\) - the back and forward buttons are left to the browser \(the Navigation API tells them apart\), and a link that changes only an application's variables leaves the page where it's scrolled
+
 ## 5.4.5 (2026-12-17)
 
 - [b0d92ce](https://github.com/craigahobbs/markdown-up/commit/b0d92ce) - The Help menu link's default is the markdown-up README on GitHub
