@@ -2,6 +2,7 @@
 
 [![npm](https://img.shields.io/npm/v/element-model)](https://www.npmjs.com/package/element-model)
 [![GitHub](https://img.shields.io/github/license/craigahobbs/element-model)](https://github.com/craigahobbs/element-model/blob/main/LICENSE)
+[![Responsible Maintenance](https://craigahobbs.github.io/responsible-maintenance/badge.svg)](https://craigahobbs.github.io/responsible-maintenance/)
 
 The element-model package is a JavaScript library for creating and rendering HTML and SVG element
 hierarchies. It is useful for the creation of front-end components and applications.
@@ -191,8 +192,3 @@ renderElements(document.body, elements);
 ## Development
 
 This package is developed using [javascript-build](https://github.com/craigahobbs/javascript-build#readme).
-It was started using [javascript-template](https://github.com/craigahobbs/javascript-template#readme) as follows:
-
-~~~
-template-specialize javascript-template/template/ element-model/ -k package element-model -k name 'Craig A. Hobbs' -k email 'craigahobbs@gmail.com' -k github 'craigahobbs' -k noapp 1
-~~~
