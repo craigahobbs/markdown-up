@@ -888,10 +888,7 @@ test('script library, windowClipboardWrite binary', async () => {
     // Invalid data
     for (const text of [null, 7, {}, [256], [-1], [1.5], ['x'], [null], [true]]) {
         await assert.rejects(
-            async () => {
-                await markdownScriptFunctions.windowClipboardWrite([text], runtime.options);
-                /* c8 ignore next */
-            },
+            () => markdownScriptFunctions.windowClipboardWrite([text], runtime.options),
             {
                 'name': 'ValueArgsError',
                 'message': `Invalid "text" argument value, ${JSON.stringify(text)}`
