@@ -27,6 +27,10 @@ USE_JSDOM := 1
 include Makefile.base
 
 
+# The service worker is covered, too
+COVER_ARGS := $(COVER_ARGS) --test-coverage-include='static/**'
+
+
 clean:
 	rm -rf Makefile.base jsdoc.json
 
