@@ -10,7 +10,7 @@ Local Makefile overrides:
 
 - `GHPAGES_SRC` — `build/app/`
 - `USE_JSDOM` — jsdom is a development dependency
-- `COVER_ARGS` — also the service worker (`static/sw.js`)
+- `LINT_ARGS`, `COVER_ARGS` — also the service worker (`static/sw.js`)
 - `commit` also depends on `app`
 - `gh-pages` also restores the deployed `markdown-up.tar.gz` unless the tarball's contents changed (`VERSION.txt` aside)
 

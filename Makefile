@@ -27,7 +27,8 @@ USE_JSDOM := 1
 include Makefile.base
 
 
-# The service worker is covered, too
+# The service worker is linted and covered, too
+LINT_ARGS := $(LINT_ARGS) static/
 COVER_ARGS := $(COVER_ARGS) --test-coverage-include='static/**'
 
 
